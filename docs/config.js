@@ -4,7 +4,7 @@
 //    Si tu proyecto solo muestra claves "legacy", sirve la "anon". Esta clave es pública: está bien que vaya en la página.
 //    NUNCA pongas acá la "secret key" ni la "service_role".
 window.CONFIG = {
-  SUPABASE_URL: 'https://TU-PROYECTO.supabase.co',
-  SUPABASE_ANON_KEY: 'PEGAR-ACA-LA-PUBLISHABLE-KEY',
+  SUPABASE_URL: 'https://iiipwlvwbfyshahxvtwr.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_78CQ6MeFxJBnwfCa2Kksrw_YVn7UgRO',
   EMPRESA: 'Garano'
 };
