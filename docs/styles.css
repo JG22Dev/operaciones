@@ -214,3 +214,40 @@ ul.mini{margin:0 0 8px;padding-left:18px;font-size:14px}ul.mini li{margin:3px 0}
 .btn-et{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:var(--r1);text-decoration:none;font-weight:650;border:1.5px solid var(--linea);background:var(--panel,#fff);color:inherit}
 .btn-et svg{width:18px;height:18px;flex:none}
 .btn-et:hover{border-color:var(--cobalto)}
+/* ---------- v4.2: barra de arriba, filtros simples ---------- */
+.top .campana{margin-left:auto}
+.cab-der{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.btn-et{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 14px;border-radius:var(--r1);text-decoration:none;font-weight:650;font-size:14px;border:0;background:var(--hoja);color:var(--tinta);box-shadow:inset 0 0 0 1.5px var(--linea)}
+.btn-et:hover{box-shadow:inset 0 0 0 1.5px var(--cobalto)}
+.btn-et svg{width:18px;height:18px;flex:none}
+.filtros{padding:12px 16px}
+.fbar{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
+.fbar>div{flex:0 1 240px}.fbar>.fbusca{flex:1 1 260px}.fbar>.fijo{flex:0 0 auto}
+.fbar select,.fbar input,.fmas select,.fmas input{min-height:40px}
+.fmasb{min-height:40px;display:inline-flex;align-items:center;gap:8px}
+.fmasb .cnt{background:var(--cobalto);color:#fff;border-radius:99px;min-width:20px;height:20px;padding:0 6px;font-size:12px;display:inline-grid;place-items:center}
+.fchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.fchip{min-height:32px;padding:0 12px;border-radius:99px;font-size:13.5px;font-weight:600;background:color-mix(in srgb,var(--cobalto) 14%,transparent);color:var(--tinta);box-shadow:none}
+.fchip span{margin-left:4px;opacity:.7}
+.fchip.limpiar{background:transparent;box-shadow:inset 0 0 0 1.5px var(--linea)}
+.fmas{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--linea)}
+@media(max-width:600px){.fbar>div{flex:1 1 calc(50% - 6px);min-width:0}.fbar>.fijo{flex:1 1 100%}.fmasb{width:100%;justify-content:center}.fbar select{width:100%}}
+/* ---------- v4.3: ficha del envío simple ---------- */
+.resumen{padding:14px 18px}
+.resumen dl{display:grid;grid-template-columns:118px 1fr;gap:10px 14px;margin:0;align-items:baseline}
+.resumen dt{color:var(--gris);font-size:13px;font-weight:600}
+.resumen dd{margin:0}
+.punto2{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:1px}
+button.link{background:none;box-shadow:none;color:var(--cobalto);padding:0 4px;min-height:auto;font-size:13.5px;font-weight:650;text-decoration:underline}
+.sugbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.garow{margin-top:8px}.garow input{min-height:40px}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{min-height:38px;padding:0 14px;border-radius:99px;font-size:14px;font-weight:600;background:var(--hoja);color:var(--tinta);box-shadow:inset 0 0 0 1.5px var(--linea)}
+.pill:hover{box-shadow:inset 0 0 0 1.5px var(--cobalto)}
+.pill.on{background:var(--cobalto);color:#fff;box-shadow:none}
+.pill.mas{background:transparent;color:var(--cobalto);box-shadow:none;text-decoration:underline}
+.btnfoto{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:var(--r1);font-weight:650;font-size:14px;cursor:pointer;background:var(--hoja);color:var(--tinta);box-shadow:inset 0 0 0 1.5px var(--linea);margin:0}
+.btnfoto:focus-within,.btnfoto:hover{box-shadow:inset 0 0 0 1.5px var(--cobalto)}
+input.oculto{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.hist summary{font-weight:700}
+@media(max-width:480px){.resumen dl{grid-template-columns:1fr;gap:2px}.resumen dd{margin-bottom:10px}}

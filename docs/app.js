@@ -26,7 +26,7 @@ let SES = null, ME = null, VIEW = 'inicio', PARAM = '', DLG = null, DLGEV = [], 
 let F = { q: '', resp: '', origen: '', cat: '__abiertos', alerta: false, gest: '' }, M = { per: 'hoy', por: '', tipo: '', q: '' }, MOVS = [];
 let TK = { estado: 'abiertos', tipo: '', mio: false, q: '' }, TKDATA = null, FOTOS = [], SEL = new Set(), IMP = { pct: 0, msg: '' }, BOX = null, PWFORM = null;
 let XL = null, PART = { cliente: '', ver: 'falta' }, DEV = { cliente: '' };
-let IMPQ = null, ET = [], ETG = { firma: '', depo: false, guardando: false }, CF = { q: '', resp: '', dias: '', foto: '', cli: '' }, RC = { ver: 'rep', tipo: '', cuando: 'hasta_hoy' }, JM = null, JF = [], JN = '', DLGJ = [];
+let DMAS = false, DGA = false, IMPQ = null, ET = [], ETG = { firma: '', depo: false, guardando: false }, CF = { q: '', resp: '', dias: '', foto: '', cli: '' }, RC = { ver: 'rep', tipo: '', cuando: 'hasta_hoy' }, JM = null, JF = [], JN = '', DLGJ = [];
 const staff = () => ME && ['admin', 'operador'].includes(ME.rol);
 const admin = () => ME?.rol === 'admin';
 const cliente = () => ME?.rol === 'cliente';
@@ -44,6 +44,7 @@ const TE = { nuevo: ['Nuevo', 'c-nar'], en_curso: ['En curso', 'c-azul'], espera
 const TP = { baja: 'c-gris', normal: 'c-azul', alta: 'c-nar', urgente: 'c-mal' };
 const SALIO = 'Se cerró en Cardinal: confirmar';
 // cómo se muestran algunos resultados (el valor guardado no cambia)
+const RES1 = ['Lo tiene el chofer', 'Se entrega hoy', 'Reprogramado', 'Sin respuesta', 'Entregado', 'Ingresó a depo'];
 const RESL = { 'Ingresó a depo': 'En el depósito', 'En depo': 'En el depósito', 'Recuperado en depo': 'En el depósito', 'Rendido al vendedor': 'Devuelto a la tienda' };
 const resTxt = r => RESL[r] || r;
 const CIERRA = ['Entregado', 'Rendido al vendedor', 'Cerrado OK', 'Perdido o siniestro'];
@@ -338,31 +339,56 @@ const ORDEN = {
 };
 const ORDENES = [['prio', 'Prioridad (urgentes primero)'], ['viejo', 'Más antiguo primero'], ['nuevo', 'Más nuevo primero'], ['gestion', 'Hace más tiempo sin gestionar'], ['cliente', 'Cliente (A a Z)'], ['loc', 'Localidad (A a Z)']];
 const filtrosActivos = () => ['q', 'resp', 'nodo', 'foto', 'origen', 'gest', 'desde', 'hasta', 'cli', 'est'].filter(k => F[k]).length + (F.alerta ? 1 : 0) + (F.cat !== '__abiertos' ? 1 : 0);
+// Filtros de Envíos: a la vista solo lo de todos los días (situación y orden); el resto se despliega en "Más filtros"
+let FMAS = false;
+const EXTRA = ['resp', 'nodo', 'cli', 'est', 'desde', 'hasta', 'origen', 'gest', 'foto', 'alerta'];
+const extrasActivos = () => EXTRA.filter(k => F[k]);
+function etiquetaFiltro(k) {
+  const v = F[k];
+  if (k === 'resp') { if (v === '__sin') return 'Sin chofer ni asignado'; const [t, ...n] = v.split(':'); return ({ jefe: 'Jefe sugerido', cardinal: 'Chofer', lo: 'Lo tiene' }[t] || '') + ': ' + n.join(':') }
+  if (k === 'desde') return 'Desde ' + dd(v); if (k === 'hasta') return 'Hasta ' + dd(v);
+  if (k === 'foto') return v === 'con' ? 'Con foto' : 'Sin foto';
+  if (k === 'origen') return v === 'inversa' ? 'Inversas, retiros y cambios' : 'De Excel de cliente';
+  if (k === 'gest') return { sinhoy: 'Sin gestionar hoy', sin: 'Nunca gestionados', hoy: 'Gestionados hoy' }[v];
+  if (k === 'alerta') return 'Solo grupos';
+  if (k === 'cli') return 'Cliente: ' + v; if (k === 'est') return 'Cardinal: ' + v; if (k === 'nodo') return v;
+  return v;
+}
 function filtros() {
-  const ts = env().filter(e => !done(e)).map(tiene); const lo = uniq(ts.filter(t => t.t === 'lo').map(t => t.n)), car = uniq(ts.filter(t => t.t === 'cardinal').map(t => t.n)), nodos = uniq(ST.resp.map(r => r.nodo || 'Nodo 1'));
-  const opt = (v, t) => `<option value="${h(v)}" ${F.resp === v ? 'selected' : ''}>${h(t)}</option>`;
-  return `<div class="panel fila" style="padding:14px 18px">
-   <div><label for="fq">Buscar</label><input id="fq" value="${h(F.q)}" placeholder="ID, dirección, cliente, chofer"></div>
-   <div><label for="fs">Ordenar por</label><select id="fs">${ORDENES.map(([v, t]) => `<option value="${v}" ${(F.orden || 'prio') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-   <div><label for="fd1">Fecha de entrega desde</label><input id="fd1" type="date" value="${h(F.desde || '')}"></div>
-   <div><label for="fd2">Hasta</label><input id="fd2" type="date" value="${h(F.hasta || '')}"></div>
-   ${staff() ? `<div><label for="fr">Quién lo tiene</label><select id="fr"><option value="">Todos</option>${opt('__sin', 'Sin chofer en Cardinal ni asignado')}
-     <optgroup label="Jefe de zona (sugerido por la localidad)">${ST.resp.map(r => opt('jefe:' + r.nombre, r.nombre + ' (' + (r.nodo || 'Nodo 1') + ')')).join('')}</optgroup>
-     <optgroup label="Chofer en Cardinal">${car.map(n => opt('cardinal:' + n, n)).join('')}</optgroup>
-     <optgroup label="Lo tiene (confirmado por el equipo)">${lo.map(n => opt('lo:' + n, n)).join('')}</optgroup></select></div>
-   ${nodos.length > 1 ? `<div><label for="fn">Nodo</label><select id="fn"><option value="">Todos</option>${nodos.map(n => `<option ${F.nodo === n ? 'selected' : ''}>${h(n)}</option>`).join('')}</select></div>` : ''}` : ''}
-   <div><label for="fc">Situación</label><select id="fc"><option value="__abiertos" ${F.cat === '__abiertos' ? 'selected' : ''}>Todos los abiertos</option><option value="" ${F.cat === '' ? 'selected' : ''}>Todos, también cerrados</option>${CATS().map(c => `<option ${F.cat === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div>
-   ${staff() ? `<div><label for="fo">Tipo</label><select id="fo">${[['', 'Todos'], ['inversa', 'Inversas, retiros y cambios'], ['excel', 'Vinieron en Excel de cliente']].map(([v, t]) => `<option value="${v}" ${F.origen === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-   <div><label for="fg">Gestión</label><select id="fg">${[['', 'Todas'], ['sinhoy', 'Sin gestionar hoy'], ['sin', 'Nunca gestionados'], ['hoy', 'Gestionados hoy']].map(([v, t]) => `<option value="${v}" ${F.gest === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-   <div><label for="fcl">Cliente</label><select id="fcl"><option value="">Todos</option>${uniq(env().map(e => e.cliente).filter(Boolean)).map(c => `<option ${F.cli === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div>
-   <div><label for="fe">Estado en Cardinal</label><select id="fe"><option value="">Todos</option>${uniq(env().map(e => e.estado).filter(Boolean)).map(c => `<option ${F.est === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div>
-   <div><label for="ff">Fotos</label><select id="ff">${[['', 'Con o sin foto'], ['con', 'Con foto'], ['sin', 'Sin foto']].map(([v, t]) => `<option value="${v}" ${(F.foto || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-   <label class="chk fijo" style="border:0;padding:0 0 10px"><input type="checkbox" id="fa" ${F.alerta ? 'checked' : ''}><span>Solo grupos</span></label>` : ''}
-   ${filtrosActivos() ? `<div class="fijo" style="align-self:end;padding-bottom:4px"><button type="button" class="sec" id="fclr">Limpiar filtros (${filtrosActivos()})</button></div>` : ''}</div>`;
+  const sel = (id, lab, opts, val) => `<div><label for="${id}">${lab}</label><select id="${id}">${opts.map(([v, t]) => `<option value="${h(v)}" ${(val || '') === v ? 'selected' : ''}>${h(t)}</option>`).join('')}</select></div>`;
+  const ext = staff() ? extrasActivos() : [];
+  const barra = `<div class="fbar">
+   ${cliente() ? `<div class="fbusca"><label for="fq">Buscar</label><input id="fq" value="${h(F.q)}" placeholder="ID o dirección"></div>` : ''}
+   <div><label for="fc">Mostrar</label><select id="fc"><option value="__abiertos" ${F.cat === '__abiertos' ? 'selected' : ''}>Todos los abiertos</option><option value="" ${F.cat === '' ? 'selected' : ''}>Todos, también cerrados</option>${CATS().map(c => `<option ${F.cat === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div>
+   ${sel('fs', 'Ordenar', ORDENES, F.orden || 'prio')}
+   ${staff() ? `<div class="fijo"><button type="button" class="sec fmasb" id="fmas" aria-expanded="${FMAS}">${FMAS ? 'Menos filtros' : 'Más filtros'}${ext.length ? ` <b class="cnt">${ext.length}</b>` : ''} <span aria-hidden="true">${FMAS ? '▴' : '▾'}</span></button></div>` : ''}
+  </div>`;
+  const chips = ext.length ? `<div class="fchips">${ext.map(k => `<button type="button" class="fchip" data-fx="${k}" aria-label="Quitar filtro ${h(etiquetaFiltro(k))}">${h(etiquetaFiltro(k))} <span aria-hidden="true">✕</span></button>`).join('')}<button type="button" class="fchip limpiar" id="fclr">Quitar todos</button></div>` : '';
+  let mas = '';
+  if (staff() && FMAS) {
+    const ts = env().filter(e => !done(e)).map(tiene); const lo = uniq(ts.filter(t => t.t === 'lo').map(t => t.n)), car = uniq(ts.filter(t => t.t === 'cardinal').map(t => t.n)), nodos = uniq(ST.resp.map(r => r.nodo || 'Nodo 1'));
+    const opt = (v, t) => `<option value="${h(v)}" ${F.resp === v ? 'selected' : ''}>${h(t)}</option>`;
+    mas = `<div class="fmas">
+     <div><label for="fr">Quién lo tiene</label><select id="fr"><option value="">Todos</option>${opt('__sin', 'Sin chofer en Cardinal ni asignado')}
+      <optgroup label="Jefe de zona (sugerido)">${ST.resp.map(r => opt('jefe:' + r.nombre, r.nombre)).join('')}</optgroup>
+      <optgroup label="Chofer en Cardinal">${car.map(n => opt('cardinal:' + n, n)).join('')}</optgroup>
+      <optgroup label="Lo tiene (confirmado)">${lo.map(n => opt('lo:' + n, n)).join('')}</optgroup></select></div>
+     <div><label for="fcl">Cliente</label><select id="fcl"><option value="">Todos</option>${uniq(env().map(e => e.cliente).filter(Boolean)).map(c => `<option ${F.cli === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div>
+     <div><label for="fe">Estado en Cardinal</label><select id="fe"><option value="">Todos</option>${uniq(env().map(e => e.estado).filter(Boolean)).map(c => `<option ${F.est === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div>
+     ${sel('fg', 'Gestión', [['', 'Todas'], ['sinhoy', 'Sin gestionar hoy'], ['sin', 'Nunca gestionados'], ['hoy', 'Gestionados hoy']], F.gest)}
+     <div><label for="fd1">Entrega desde</label><input id="fd1" type="date" value="${h(F.desde || '')}"></div>
+     <div><label for="fd2">Entrega hasta</label><input id="fd2" type="date" value="${h(F.hasta || '')}"></div>
+     ${sel('fo', 'Tipo', [['', 'Todos'], ['inversa', 'Inversas, retiros y cambios'], ['excel', 'De Excel de cliente']], F.origen)}
+     ${sel('ff', 'Fotos', [['', 'Con o sin foto'], ['con', 'Con foto'], ['sin', 'Sin foto']], F.foto)}
+     ${nodos.length > 1 ? sel('fn', 'Nodo', [['', 'Todos'], ...nodos.map(n => [n, n])], F.nodo) : ''}
+     <label class="chk" style="border:0;align-self:end;padding:0 0 8px"><input type="checkbox" id="fa" ${F.alerta ? 'checked' : ''}><span>Solo grupos (misma dirección)</span></label>
+    </div>`;
+  }
+  return `<div class="panel filtros">${barra}${chips}${mas}</div>`;
 }
 function vEnvios() {
   const l = filtered();
-  return `<div class="cab"><h1>${cliente() ? 'Mis envíos' : 'Envíos'}</h1><span class="note">${l.length} envío(s)${F.q ? ` con "${h(F.q)}" · <a href="#" id="fqx">Borrar búsqueda</a>` : ''}</span></div>${staff() ? `<p style="margin:-6px 0 12px"><a href="#etiquetas" class="btn-et">${ico('etiquetas')}Subir fotos de etiquetas</a></p>` : ''}${filtros()}
+  return `<div class="cab"><h1>${cliente() ? 'Mis envíos' : 'Envíos'}</h1><span class="cab-der"><span class="note">${l.length} envío(s)${F.q ? ` con "${h(F.q)}" · <a href="#" id="fqx">Borrar búsqueda</a>` : ''}</span>${staff() ? `<a href="#etiquetas" class="btn-et">${ico('etiquetas')}Fotos de etiquetas</a>` : ''}</span></div>${filtros()}
   ${F.cat === SALIO && l.length && staff() ? `<div class="aviso c-nar">Estos se cerraron en Cardinal y hay que confirmar qué pasó, con una nota o una foto. <a href="#confirmar">Ir a Confirmar</a></div>` : ''}
   ${staff() && String(F.resp || '').startsWith('jefe:') ? jefeBox(F.resp.slice(5), l.filter(e => !done(e))) : ''}
   <div class="panel" style="padding:4px 14px">${l.length ? l.slice(0, 300).map(envioRow).join('') : '<p class="vacio">No hay envíos con estos filtros.</p>'}</div>${l.length > 300 ? '<p class="note">Mostrando 300. Afiná los filtros.</p>' : ''}`;
@@ -371,11 +397,13 @@ function jefeBox(nombre, ab) {
   const r = ST.resp.find(x => x.nombre === nombre); if (!r || !ab.length) return '';
   return `<section class="panel"><h3>Consultarle todo junto a ${h(r.nombre)}</h3><p class="note">Un solo mensaje con los ${ab.length} abiertos de su zona${ab.length > 40 ? ' (van los primeros 40)' : ''}. Al mandarlo o copiarlo queda anotada la consulta en cada envío. Recordá que es el jefe <b>sugerido</b> por la localidad.</p>${avisoBox(r.nombre, r.tel, ab, 'jefe')}</section>`;
 }
+// re-dibuja la ficha sin perder lo que se estaba escribiendo
+async function keepForm(fn) { const v = { gq: $('#gq')?.value, gc: $('#gc')?.value, gn: $('#gn')?.value, ga: $('#ga')?.value }; await fn(); for (const [k, x] of Object.entries(v)) { const el = $('#' + k); if (el && x != null) el.value = x } }
 async function openDetail(id, keep) {
   const [ev, e, j] = await Promise.all([staff() ? sb.from('eventos').select('*').eq('envio_id', id).order('ts', { ascending: false }).limit(200) : { data: [] }, sb.from('envios').select('*').eq('id', id).maybeSingle(),
     staff() ? sb.from('evidencias').select('*').eq('envio_id', id).order('ts', { ascending: false }) : { data: [] }]);
   if (e.data) ST.envios.set(id, e.data); else if (!keep) { toast('No encontré ese envío.', 1); return }
-  if (!keep) { DRES = e.data?.resultado || ''; JF = [] }
+  if (!keep) { DRES = ''; JF = []; DGA = false; DMAS = false }
   DLGJ = j.data || []; await fotosUrls(DLGJ.flatMap(x => x.fotos || []));
   DLG = id; DLGEV = ev.data || []; render(); if (!keep) document.querySelector('.cajon>div')?.scrollTo(0, 0);
 }
@@ -389,22 +417,24 @@ function detail(id) {
    <h2>${h(e.dir || 'Sin dirección')}</h2><p class="note" style="margin:0">${h(e.loc)} ${h(e.cp)}. ${h(e.cliente)}${e.destinatario ? ', para ' + h(e.destinatario) : ''}. <span class="id">${h(e.id)}</span></p>
    <div class="acciones">${link ? `<a class="wa" href="${h(link)}" target="_blank" rel="noopener">WhatsApp a ${h(r.nombre)}</a>` : ''}<a href="${h(maps(e))}" target="_blank" rel="noopener">Ver en el mapa</a><a href="#nuevo-reclamo" data-reclamar="${h(e.id)}">Abrir un reclamo</a></div></div>
   <div class="cuerpo2">
-   <div class="aviso ${done(e) ? 'c-ok' : 'c-nar'}"><strong>${h(e.categoria || '')}</strong>${e.accion && !done(e) && staff() ? `<br>${h(e.accion)}` : ''}</div>
-   ${staff() ? (e.gestion_ts ? `<div class="aviso c-ok">Última gestión: ${h(e.gestion_por)}, ${hora(e.gestion_ts)}</div>` : done(e) ? '' : '<div class="aviso c-mal">Nadie lo gestionó todavía.</div>') : ''}
-   ${g && staff() ? `<div class="aviso c-vio">${h(g.alerta)}. Va con: ${g.ids.filter(x => x !== id).map(x => `<a href="#" data-open="${h(x)}">${h(x)}</a>`).join(', ')}</div>` : ''}
-   ${tks.length ? `<div class="aviso c-azul">Reclamos de este envío: ${tks.map(t => `<a href="#ticket/${t.id}">#${t.id} ${h(TE[t.estado][0].toLowerCase())}</a>`).join(', ')}</div>` : ''}
-   ${staff() ? `<section class="panel"><h3>¿Quién lo tiene?</h3><p style="margin:0 0 6px">${quienHtml(e)}</p>
-    ${sg && !e.asignado ? `<p class="note">${chofer(e) ? 'Para comparar: ' : ''}el jefe de la zona${e.loc ? ' ' + h(e.loc) : ''}${sg.sab ? ' los sábados' : ''} es <b>${h(sg.r.nombre)}</b> (${h(sg.r.nodo || 'Nodo 1')}${sg.sinSab ? '; para los sábados no hay dato cargado' : ''}). Es una sugerencia por la localidad: confirmalo antes de darlo por hecho.</p>
-    <div class="fila"><div class="fijo"><button class="sec mini" data-lotiene="${h(sg.r.nombre)}">Confirmé que lo tiene ${h(sg.r.nombre)}</button></div>${chofer(e) ? `<div class="fijo"><button class="sec mini" data-lotiene="${h(chofer(e))}">Confirmé que lo tiene ${h(chofer(e))}</button></div>` : ''}</div>` : ''}</section>
-   <section class="panel"><h3>¿Qué pasó?</h3><div class="chips" id="chips">${RES.map(x => `<button type="button" class="${RESC[x] || 'c-gris'} ${DRES === x ? 'on' : ''}" data-res="${h(x)}"><i></i><span>${h(resTxt(x))}</span></button>`).join('')}</div>
-    <div class="fila"><div><label for="gc">Cómo lo consultaste</label><select id="gc">${['WhatsApp', 'Llamada', 'Grupo de reporte', 'En persona', 'Sin contacto (solo actualizo)'].map(x => `<option>${x}</option>`).join('')}</select></div><div><label for="gq">A quién</label><input id="gq" value="${h(r?.nombre || e.chofer || '')}"></div></div>
-    <label for="ga">¿Quién tiene el paquete?</label><input id="ga" value="${h(e.asignado || '')}" list="gal" placeholder="Repartidor, depósito"><datalist id="gal"><option value="Depósito">${ST.resp.map(r => `<option value="${h(r.nombre)}">`).join('')}</datalist>
-    <label for="gn">Qué respondió, o por qué</label><textarea id="gn" rows="2" placeholder="Lo tiene en la camioneta, sale mañana"></textarea>
-    <div id="gmot" class="aviso c-nar" ${PIDE.includes(DRES) && DRES !== (e.resultado || '') ? '' : 'hidden'}>Para marcarlo así escribí por qué o subí una foto (del paquete, la etiqueta, el remito o una captura de Cardinal). Queda en la auditoría.</div>
-    <label for="gfo">Foto o captura (opcional)</label><input id="gfo" type="file" accept="image/*" multiple><div class="previas" id="gprev">${JF.map(f => `<img src="${URL.createObjectURL(f)}" alt="">`).join('')}</div>
-    <p class="err" id="ge"></p><button id="gsave" style="width:100%">Guardar gestión</button></section>
-   ${DLGJ.length ? `<h3>Justificaciones</h3><ul class="lista panel" style="padding:4px 14px">${DLGJ.map(j => `<li><span class="punto" style="background:var(--violeta)"></span><div class="cuerpo"><span class="t">${h(j.motivo)}</span>${j.nota ? `<br>${h(j.nota)}` : ''}<br><span class="note">${h(j.usuario)}, ${hora(j.ts)}</span>${(j.fotos || []).length ? `<div class="fotos">${j.fotos.map(f => ST.urls[f] ? `<img src="${h(ST.urls[f])}" alt="Foto de la justificación" data-ver="${h(ST.urls[f])}">` : '').join('')}</div>` : ''}</div></li>`).join('')}</ul>` : ''}
-   <h3>Historial</h3>${tl.length ? `<ul class="tl">${tl.map(x => `<li style="--dc:${DCOL[x.tipo] || 'var(--gris)'}"><div class="w">${hora(x.ts)}, ${h(x.who)}</div>${x.txt.map(t => `<div>${h(t)}</div>`).join('')}</li>`).join('')}</ul>` : '<p class="note">Cargando historial…</p>'}` : ''}
+   ${staff() ? `<section class="panel resumen"><dl>
+     <dt>Qué hacer</dt><dd><span class="punto2" style="background:${done(e) ? 'var(--hecho)' : 'var(--precintoF)'}"></span>${h(done(e) ? (e.categoria || 'Cerrado') : (e.accion || e.categoria || ''))}</dd>
+     <dt>Quién lo tiene</dt><dd>${quienHtml(e)} <button type="button" class="link" id="gacam">${DGA ? 'Listo' : 'Cambiar'}</button>
+      ${sg && !e.asignado && !DGA ? `<div class="sugbtns">${[sg.r.nombre, chofer(e)].filter((x, i, a) => x && a.indexOf(x) === i).map(n => `<button type="button" class="mini sec" data-lotiene="${h(n)}">Lo tiene ${h(n)} ✓</button>`).join('')}</div>` : ''}
+      <div ${DGA ? '' : 'hidden'} class="garow"><input id="ga" value="${h(e.asignado || '')}" list="gal" placeholder="Nombre del repartidor, jefe o Depósito" aria-label="Quién tiene el paquete"><datalist id="gal"><option value="Depósito">${ST.resp.map(r => `<option value="${h(r.nombre)}">`).join('')}</datalist></div></dd>
+     <dt>Última gestión</dt><dd>${e.gestion_ts ? `${h(e.gestion_por)}, ${hace(e.gestion_ts)}${e.resultado ? ': ' + h(resTxt(e.resultado)) : ''}` : done(e) ? '—' : '<span class="c-mal">Nadie todavía</span>'}</dd>
+     ${g ? `<dt>Ojo</dt><dd>${h(g.alerta)}: ${g.ids.filter(x => x !== id).map(x => `<a href="#" data-open="${h(x)}">${h(x)}</a>`).join(', ')}</dd>` : ''}
+     ${tks.length ? `<dt>Reclamos</dt><dd>${tks.map(t => `<a href="#ticket/${t.id}">#${t.id} ${h(TE[t.estado][0].toLowerCase())}</a>`).join(', ')}</dd>` : ''}
+    </dl></section>
+   <section class="panel"><h3>Registrar qué pasó</h3>
+    <div class="pills" id="chips">${RES.filter(x => RES1.includes(x) || DMAS || x === DRES).map(x => `<button type="button" class="pill ${DRES === x ? 'on' : ''}" data-res="${h(x)}">${h(resTxt(x))}</button>`).join('')}<button type="button" class="pill mas" id="gmas">${DMAS ? 'Menos' : 'Más opciones'}</button></div>
+    <div class="fila" style="margin-top:12px"><div><label for="gq">Consulté a</label><input id="gq" value="${h(r?.nombre || chofer(e) || '')}"></div><div style="flex:0 1 190px"><label for="gc">Por</label><select id="gc">${['WhatsApp', 'Llamada', 'Grupo de reporte', 'En persona', 'Sin contacto (solo actualizo)'].map(x => `<option>${x}</option>`).join('')}</select></div></div>
+    <label for="gn" id="gnl">${PIDE.includes(DRES) ? 'Por qué <span class="c-nar">(obligatorio, o sumá una foto)</span>' : 'Qué te respondieron (opcional)'}</label><textarea id="gn" rows="2" placeholder="${PIDE.includes(DRES) ? 'Ej.: en Cardinal figura entregado el 11/12' : 'Ej.: lo tiene en la camioneta, sale mañana'}"></textarea>
+    <div class="fila" style="align-items:center;margin-top:10px"><div class="fijo"><label class="btnfoto" for="gfo">📷 Sumar foto</label><input id="gfo" type="file" accept="image/*" multiple class="oculto"></div><div class="previas" id="gprev">${JF.map(f => `<img src="${URL.createObjectURL(f)}" alt="">`).join('')}</div></div>
+    <p class="err" id="ge"></p><button id="gsave" style="width:100%">Guardar</button></section>
+   <details class="datos hist"><summary>Historial${DLGJ.length ? ' y justificaciones' : ''} (${DLGEV.length + DLGJ.length})</summary>
+   ${DLGJ.length ? `<ul class="lista" style="margin-bottom:8px">${DLGJ.map(j => `<li><span class="punto" style="background:var(--violeta)"></span><div class="cuerpo"><span class="t">${h(j.motivo)}</span>${j.nota ? `: ${h(j.nota)}` : ''}<br><span class="note">${h(j.usuario)}, ${hora(j.ts)}</span>${(j.fotos || []).length ? `<div class="fotos">${j.fotos.map(f => ST.urls[f] ? `<img src="${h(ST.urls[f])}" alt="Foto de la justificación" data-ver="${h(ST.urls[f])}">` : '').join('')}</div>` : ''}</div></li>`).join('')}</ul>` : ''}
+   ${tl.length ? `<ul class="tl">${tl.map(x => `<li style="--dc:${DCOL[x.tipo] || 'var(--gris)'}"><div class="w">${hora(x.ts)}, ${h(x.who)}</div>${x.txt.map(t => `<div>${h(t)}</div>`).join('')}</li>`).join('')}</ul>` : '<p class="note">Sin movimientos todavía.</p>'}</details>` : `<div class="aviso ${done(e) ? 'c-ok' : 'c-nar'}"><strong>${h(e.categoria || '')}</strong></div>`}
    <details class="datos"><summary>Datos del envío</summary><dl class="kv">${[['ID', e.id], ['ID externo', e.ext], ['ID del cliente', e.id_cliente], ['Chofer en Cardinal', e.chofer], ['Lo tiene', e.asignado], ['Comprador', e.comprador || e.destinatario], ['Tipo según el cliente', e.tipo_cliente], ['Cerrado en Cardinal', e.cerrado_cardinal ? hora(e.cerrado_cardinal) + ', ' + (e.cerrado_cardinal_por || '') : ''], ['No vino en el export de abiertos', e.salio_de_cardinal && e.categoria === SALIO ? hora(e.salio_de_cardinal) : ''], ['Confirmado', e.confirmado ? hora(e.confirmado) + ', ' + (e.confirmado_por || '') : ''], ['Visto en Cardinal', e.visto_cardinal ? hora(e.visto_cardinal) : ''], ['Nota', e.nota], ['Última actualización', hora(e.actualizado) + (e.actualizado_por ? ', ' + e.actualizado_por : '')]].filter(x => x[1]).map(([a, b]) => `<dt>${a}</dt><dd>${h(b)}</dd>`).join('')}</dl></details>
   </div></div></div>`;
 }
@@ -897,7 +927,7 @@ document.addEventListener('click', async ev => {
   if (ev.target.id === 'cajon') { DLG = null; render(); return }
   if (ev.target.classList?.contains('visor')) { ev.target.remove(); return }
   if (NOTIFS && !ev.target.closest('.notifs,#bell')) { NOTIFS = false; render() }
-  const t = ev.target.closest('[data-notif],[data-pw],[data-lmode],[data-res],[data-open],[data-copy],[data-cat],[data-resp],[data-gest],[data-toggle],[data-redit],[data-rdel],[data-gedit],[data-gdel],[data-hecha],[data-reabrir],[data-tk],[data-ver],[data-reclamar],[data-impq],[data-etdel],[data-jm],[data-lotiene],[data-avisar],[data-rc],[data-reptel],[data-repedit],[data-repdel],button,a'); if (!t) return;
+  const t = ev.target.closest('[data-notif],[data-pw],[data-lmode],[data-res],[data-open],[data-copy],[data-cat],[data-resp],[data-gest],[data-toggle],[data-redit],[data-rdel],[data-gedit],[data-gdel],[data-hecha],[data-reabrir],[data-tk],[data-ver],[data-reclamar],[data-impq],[data-fx],[data-etdel],[data-jm],[data-lotiene],[data-avisar],[data-rc],[data-reptel],[data-repedit],[data-repdel],button,a'); if (!t) return;
   if (t.id === 'out') { await sb.auth.signOut(); return }
   if (t.id === 'bell') { NOTIFS = !NOTIFS; render(); return }
   if (t.dataset.notif) { const n = ST.notifs.find(x => String(x.id) === t.dataset.notif); NOTIFS = false; if (n && !n.leida) marcarLeidas([n.id]); return }
@@ -915,8 +945,11 @@ document.addEventListener('click', async ev => {
   if (t.dataset.gest) F = { q: '', resp: '', origen: '', cat: '__abiertos', alerta: false, gest: t.dataset.gest };
   if (t.id === 'fqx') { ev.preventDefault(); F.q = ''; render(); return }
   if (t.dataset.tk) { TK.estado = t.dataset.tk; render(); return }
-  if (t.dataset.res) { DRES = DRES === t.dataset.res ? '' : t.dataset.res; for (const b of document.querySelectorAll('#chips button')) b.classList.toggle('on', b.dataset.res === DRES); const m = $('#gmot'), e = ST.envios.get(DLG); if (m) m.hidden = !(PIDE.includes(DRES) && DRES !== (e?.resultado || '')); return }
-  if (t.dataset.lotiene) { const a = $('#ga'); if (a) { a.value = t.dataset.lotiene; $('#gn')?.focus(); toast('Escribí cómo lo confirmaste y tocá "Guardar gestión".') } return }
+  if (t.dataset.res) { DRES = DRES === t.dataset.res ? '' : t.dataset.res; for (const b of document.querySelectorAll('#chips [data-res]')) b.classList.toggle('on', b.dataset.res === DRES);
+    const pide = PIDE.includes(DRES), l = $('#gnl'), n = $('#gn'); if (l) l.innerHTML = pide ? 'Por qué <span class="c-nar">(obligatorio, o sumá una foto)</span>' : 'Qué te respondieron (opcional)'; if (n) n.placeholder = pide ? 'Ej.: en Cardinal figura entregado el 11/12' : 'Ej.: lo tiene en la camioneta, sale mañana'; return }
+  if (t.id === 'gmas') { DMAS = !DMAS; keepForm(() => render()); return }
+  if (t.id === 'gacam') { DGA = !DGA; keepForm(() => render()); return }
+  if (t.dataset.lotiene) { const n = t.dataset.lotiene; DGA = true; await keepForm(() => render()); const a = $('#ga'); if (a) a.value = n; const q = $('#gq'); if (q) q.value = n; $('#gn')?.focus(); toast(`Anotado ${n} como quien lo tiene. Escribí cómo lo confirmaste y tocá "Guardar".`); return }
   if (t.dataset.jm) { const opts = VIEW === 'devoluciones' ? DEVMOT : MOT; JM = opts.find(x => x[0] === t.dataset.jm) || null; JN = $('#jn')?.value || JN;
     if (JM && JM[0] === 'Entregado' && !JN.trim()) JN = 'No vino en el export de abiertos de Cardinal: allá figura entregado.'; render(); return }
   if (t.id === 'jgo') { const ids = [...SEL]; if (!ids.length || !JM) return; const nota = val('jn'); if (!nota && !JF.length) { $('#jerr').textContent = 'Escribí por qué o subí una foto.'; return }
@@ -927,7 +960,9 @@ document.addEventListener('click', async ev => {
   if (t.dataset.rc) { RC.ver = t.dataset.rc; render(); return }
   if (t.dataset.impq) { const q = IMPQ; IMPQ = null; render(); if (q && t.dataset.impq === 'si') importFiles(q.files, { forzar: true }); else if (q && t.dataset.impq === 'no') importFiles(q.files, { completo: false }); return }
   if (t.id === 'copgo') { hacerCopia(t); return }
-  if (t.id === 'fclr') { F = { q: '', resp: '', origen: '', cat: '__abiertos', alerta: false, gest: '', orden: F.orden }; render(); return }
+  if (t.id === 'fmas') { FMAS = !FMAS; render(); return }
+  if (t.dataset.fx) { const k = t.dataset.fx; F[k] = k === 'alerta' ? false : ''; render(); return }
+  if (t.id === 'fclr') { for (const k of EXTRA) F[k] = k === 'alerta' ? false : ''; render(); return }
   if (t.dataset.etdel) { ET.splice(+t.dataset.etdel, 1); render(); return }
   if (t.id === 'etclr') { ET = []; render(); return }
   if (t.id === 'etgo') { ETG.guardando = true; render(); const ids = []; let ok = 0, mal = 0;
@@ -942,9 +977,9 @@ document.addEventListener('click', async ev => {
   if (t.id === 'gsave') { const e = ST.envios.get(DLG); const a = val('ga'), txt = val('gn'); if (!DRES && !txt && !JF.length && a === (e.asignado || '')) { $('#ge').textContent = 'Elegí qué pasó, escribí una nota o cambiá quién lo tiene.'; return }
     if (PIDE.includes(DRES) && DRES !== (e.resultado || '') && !txt && !JF.length) { $('#ge').textContent = `Para marcarlo como "${DRES}" escribí por qué o subí una foto.`; return }
     t.disabled = true; t.textContent = 'Guardando…'; let fotos = [];
-    try { if (JF.length) fotos = await subirEvid(JF) } catch (er) { t.disabled = false; t.textContent = 'Guardar gestión'; $('#ge').textContent = 'No se pudieron subir las fotos: ' + errMsg(er); return }
+    try { if (JF.length) fotos = await subirEvid(JF) } catch (er) { t.disabled = false; t.textContent = 'Guardar'; $('#ge').textContent = 'No se pudieron subir las fotos: ' + errMsg(er); return }
     const { error } = await sb.rpc('registrar_gestion', { p_envio: DLG, p_resultado: DRES, p_canal: val('gc'), p_quien: val('gq'), p_texto: txt, p_asignado: a === (e.asignado || '') ? null : a, p_fotos: fotos });
-    if (error) { t.disabled = false; t.textContent = 'Guardar gestión'; $('#ge').textContent = 'No se pudo guardar: ' + errMsg(error); return } JF = []; toast('Gestión guardada.'); document.activeElement?.blur(); PEND = false; openDetail(DLG, true); return }
+    if (error) { t.disabled = false; t.textContent = 'Guardar'; $('#ge').textContent = 'No se pudo guardar: ' + errMsg(error); return } JF = []; toast('Gestión guardada.'); document.activeElement?.blur(); PEND = false; openDetail(DLG, true); return }
   if (t.dataset.hecha || t.dataset.reabrir) { t.disabled = true; const { error } = await sb.from('tareas').update({ hecha: t.dataset.hecha ? new Date().toISOString() : null }).eq('id', t.dataset.hecha || t.dataset.reabrir); if (error) toast(errMsg(error), 1); return }
   if (t.id === 'tsave') { t.disabled = true; const tk = TKDATA.t; const ref = val('tenv'); const envio = ref ? (ST.envios.get(ref) || env().find(e => e.ext === ref)) : null; if (ref && !envio) { $('#tge').textContent = 'No encuentro ese envío.'; t.disabled = false; return }
     const { error } = await sb.from('tickets').update({ estado: val('te'), asignado: val('ta') || null, prioridad: val('tp'), envio_id: envio?.id || null }).eq('id', tk.id); if (error) { $('#tge').textContent = errMsg(error); t.disabled = false; return } toast('Cambios guardados.'); openTicket(PARAM, true); return }
