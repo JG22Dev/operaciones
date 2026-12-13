@@ -21,19 +21,20 @@ const wa = (t, msg) => { const p = phone(t); return p ? 'https://wa.me/' + p + '
 const maps = e => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((e.dir || '') + ' ' + (e.loc || '') + ' ' + (e.cp || ''));
 
 /* =============== estado =============== */
-const ST = { envios: new Map(), resp: [], reglas: [], perfiles: [], eventos: [], ultImp: null, tickets: [], tareas: [], pases: [], notifs: [], online: false, urls: {} };
+const ST = { envios: new Map(), resp: [], reps: [], reglas: [], perfiles: [], eventos: [], ultImp: null, tickets: [], tareas: [], pases: [], notifs: [], online: false, urls: {} };
 let SES = null, ME = null, VIEW = 'inicio', PARAM = '', DLG = null, DLGEV = [], DRES = '', RECOVERY = false, NOTIFS = false, LMODE = 'login';
 let F = { q: '', resp: '', origen: '', cat: '__abiertos', alerta: false, gest: '' }, M = { per: 'hoy', por: '', tipo: '', q: '' }, MOVS = [];
 let TK = { estado: 'abiertos', tipo: '', mio: false, q: '' }, TKDATA = null, FOTOS = [], SEL = new Set(), IMP = { pct: 0, msg: '' }, BOX = null, PWFORM = null;
 let XL = null, PART = { cliente: '', ver: 'falta' }, DEV = { cliente: '' };
+let CF = { q: '', resp: '', dias: '', foto: '', cli: '' }, RC = { ver: 'rep', tipo: '', cuando: 'hasta_hoy' }, JM = null, JF = [], JN = '', DLGJ = [];
 const staff = () => ME && ['admin', 'operador'].includes(ME.rol);
 const admin = () => ME?.rol === 'admin';
 const cliente = () => ME?.rol === 'cliente';
 const yoNombre = () => ME?.nombre || ME?.usuario || '';
 
 /* =============== vocabulario =============== */
-const RES = ['Entregado','Se entrega hoy','Reprogramado','En depo','Recuperado en depo','Ingresó a depo','Lista para devolver','Rendido al vendedor','Lo tiene el chofer','No lo tiene','Sin respuesta','Escalar a encargada','Cerrado OK'];
-const RESC = {'Entregado':'c-ok','Recuperado en depo':'c-ok','Ingresó a depo':'c-ok','Rendido al vendedor':'c-ok','Cerrado OK':'c-ok','Se entrega hoy':'c-ok','Lista para devolver':'c-vio','Lo tiene el chofer':'c-azul','En depo':'c-azul','Reprogramado':'c-nar','No lo tiene':'c-mal','Sin respuesta':'c-mal','Escalar a encargada':'c-mal'};
+const RES = ['Entregado','Se entrega hoy','Reprogramado','En depo','Recuperado en depo','Ingresó a depo','Lista para devolver','Rendido al vendedor','Lo tiene el chofer','No lo tiene','Sin respuesta','Escalar a encargada','Perdido o siniestro','Cerrado OK'];
+const RESC = {'Entregado':'c-ok','Recuperado en depo':'c-ok','Ingresó a depo':'c-ok','Rendido al vendedor':'c-ok','Cerrado OK':'c-ok','Se entrega hoy':'c-ok','Lista para devolver':'c-vio','Lo tiene el chofer':'c-azul','En depo':'c-azul','Reprogramado':'c-nar','No lo tiene':'c-mal','Sin respuesta':'c-mal','Escalar a encargada':'c-mal','Perdido o siniestro':'c-mal'};
 const PC = { ALTA: 'c-mal', MEDIA: 'c-nar', NORMAL: 'c-azul', OK: 'c-ok' };
 const estC = s => ({'Entregado':'c-ok','Devuelto':'c-ok','Pedido Cancelado':'c-mal','Reprogramado':'c-nar','Primera Visita':'c-nar','Entrega diferida':'c-nar','Devolución':'c-nar','En Reparto':'c-azul','Asignado':'c-azul','API':'c-vio','En Proceso':'c-vio','Cargado por cliente':'c-vio'})[s] || 'c-gris';
 const ORIG = { cardinal: 'Cardinal', manual: 'Cambio manual', salida: 'Salida', etiqueta: 'Etiqueta', reclamo: 'Reclamo', unificado: 'Unificación', sistema: 'Sistema', usuarios: 'Usuarios' };
@@ -41,13 +42,58 @@ const DCOL = { reclamo: 'var(--precintoF)', manual: 'var(--cobalto)', salida: 'v
 const TT = { reclamo: 'Reclamo', cancelacion: 'Cancelación', devolucion: 'Devolución', cambio: 'Cambio / inversa', faltante: 'Faltante', danado: 'Llegó dañado', otro: 'Otro' };
 const TE = { nuevo: ['Nuevo', 'c-nar'], en_curso: ['En curso', 'c-azul'], esperando: ['Esperando respuesta', 'c-vio'], resuelto: ['Resuelto', 'c-ok'], cerrado: ['Cerrado', 'c-gris'] };
 const TP = { baja: 'c-gris', normal: 'c-azul', alta: 'c-nar', urgente: 'c-mal' };
-const SALIO = 'Salió de Cardinal: verificar';
+const SALIO = 'Se cerró en Cardinal: confirmar';
+const CIERRA = ['Entregado', 'Rendido al vendedor', 'Cerrado OK', 'Perdido o siniestro'];
+const PIDE = [...CIERRA, 'Ingresó a depo', 'Recuperado en depo', 'Lista para devolver'];
+const DEPO = ['En depo', 'Ingresó a depo', 'Recuperado en depo'];
+const ENTREGA = ['En Reparto', 'Asignado', 'Reprogramado', 'Primera Visita', 'Entrega diferida', 'Programado', 'Cargado por cliente'];
+const MOT = [['Entregado', 'Entregado', 'c-ok'], ['Está en el depósito', 'Ingresó a depo', 'c-azul'], ['Devuelto a la tienda', 'Rendido al vendedor', 'c-ok'], ['Sigue en la calle', 'Lo tiene el chofer', 'c-nar'], ['Consulté, sin novedad', '', 'c-gris'], ['Perdido o siniestro', 'Perdido o siniestro', 'c-mal']];
+const DEVMOT = [['Llegó al depósito', 'Ingresó a depo', 'c-azul'], ['Lista para devolver', 'Lista para devolver', 'c-vio'], ['Devuelta a la tienda', 'Rendido al vendedor', 'c-ok'], ['Solo una nota', '', 'c-gris']];
+const uniq = a => [...new Set(a)].sort((x, y) => String(x).localeCompare(String(y)));
 const INV = t => ['Inversa', 'Retiro', 'Cambio'].includes(t);
 
 /* =============== reglas de pantalla =============== */
 const env = () => [...ST.envios.values()];
-function zona(e) { const l = norm(e.loc) + ' '; let best = null, bl = 0; for (const r of ST.resp) for (const z of r.zonas || []) { const k = norm(z); if (k.length > 2 && l.includes(k) && k.length > bl) { best = r; bl = k.length } } return best }
-const quien = e => e.asignado || zona(e)?.nombre || 'Sin zona';
+// Jefe de zona SUGERIDO por la localidad (no es lo mismo que el chofer de Cardinal ni que "lo tiene").
+// Si la fecha del envío es sábado, primero busca en las zonas de los sábados.
+const sabado = f => !!f && new Date(String(f).slice(0, 10) + 'T12:00').getDay() === 6;
+function zonaEn(txt, sab) { const l = ' ' + norm(txt) + ' '; let best = null, bl = 0; for (const r of ST.resp) { if (r.activo === false) continue; for (const z of (sab ? r.zonas_sabado : r.zonas) || []) { const k = norm(z); if (k.length > 2 && l.includes(k) && k.length > bl) { best = r; bl = k.length } } } return best }
+function zona(e, sab) { return zonaEn(e.loc, sab) || zonaEn(String(e.dir || '').split(',').slice(1).join(' '), sab) }
+function sug(e) { const sab = sabado(e.fecha); const rs = sab ? zona(e, true) : null; const r = rs || zona(e); return r ? { r, sab: !!rs, sinSab: sab && !rs } : null }
+const chofer = e => String(e.chofer || '').replace(/\s+/g, ' ').trim();
+function tiene(e) { if (e.asignado) return { t: 'lo', n: e.asignado }; const c = chofer(e); if (c) return { t: 'cardinal', n: c }; const s = sug(e); return s ? { t: 'sug', n: s.r.nombre, s } : { t: 'nadie', n: '' } }
+const quien = e => tiene(e).n || 'Sin zona';
+const quienTxt = e => { const t = tiene(e); return t.t === 'lo' ? 'Lo tiene ' + t.n : t.t === 'cardinal' ? 'Chofer ' + t.n : t.t === 'sug' ? 'Sugerido: ' + t.n : 'Sin zona' };
+const nodoTxt = s => s ? `${s.r.nodo || 'Nodo 1'}${s.sab ? ', sábado' : s.sinSab ? ', sábado sin dato' : ''}` : '';
+function quienHtml(e) {
+  const t = tiene(e), s = sug(e);
+  const jefe = s && t.t !== 'sug' && norm(s.r.nombre) !== norm(t.n) ? ` <span class="note">Jefe de zona: ${h(s.r.nombre)} (${h(nodoTxt(s))})</span>` : '';
+  if (t.t === 'lo') return `<span class="quien ok">Lo tiene: <b>${h(t.n)}</b></span>${jefe}`;
+  if (t.t === 'cardinal') return `<span class="quien car">Chofer en Cardinal: <b>${h(t.n)}</b></span>${jefe}`;
+  if (t.t === 'sug') return `<span class="quien sug">Sin chofer en Cardinal. Sugerido: <b>${h(t.n)}</b> (${h(nodoTxt(t.s))})</span>`;
+  return '<span class="quien nadie">Sin chofer en Cardinal y sin zona conocida</span>';
+}
+const repDe = n => { const k = norm(n).replace(/\s+/g, ' '); if (!k) return null; return ST.reps.find(r => norm(r.nombre).replace(/\s+/g, ' ') === k || (r.alias || []).some(a => norm(a).replace(/\s+/g, ' ') === k)) || null };
+const telDe = n => repDe(n)?.tel || ST.resp.find(r => norm(r.nombre) === norm(n))?.tel || '';
+const paraConfirmar = () => env().filter(e => !done(e) && e.categoria === SALIO);
+const salioDias = e => e.salio_de_cardinal ? days(e.salio_de_cardinal) : 0;
+function pista(e) {
+  if (INV(e.tipo)) return 'Confirmar que el paquete esté en el depósito';
+  if (e.estado === 'Pedido Cancelado') return '¿Volvió al depósito o se devolvió a la tienda?';
+  if (e.estado === 'Devolución') return '¿Llegó al depósito o se devolvió a la tienda?';
+  if (['API', 'En Proceso', 'En Depósito'].includes(e.estado)) return 'No había salido: buscarlo en Cardinal';
+  return 'Probablemente entregado';
+}
+// un solo mensaje de WhatsApp con la lista de paquetes (para un repartidor o un jefe de zona)
+function msgLista(nombre, l, tipo) {
+  const head = tipo === 'rep' ? `Hola ${nombre}, soy ${yoNombre()} de ${CFG.EMPRESA || 'la logística'}. Te figuran estos paquetes sin entregar:` : `Hola ${nombre}, soy ${yoNombre()} de seguimiento de ${CFG.EMPRESA || 'la logística'}. Te consulto por estos paquetes de tu zona:`;
+  const items = l.slice(0, 40).map((e, i) => `${i + 1}) ${e.dir || ''}${e.loc ? ', ' + e.loc : ''} (${e.id}${e.ext ? ' / ' + e.ext : ''})${tipo === 'rep' ? '' : ' - ' + (e.estado || '')}${tipo !== 'rep' && chofer(e) ? ', chofer ' + chofer(e) : ''}`);
+  return [head, ...items, l.length > 40 ? `…y ${l.length - 40} más.` : '', tipo === 'rep' ? '¿Me confirmás cuáles entregaste y cuáles siguen con vos? Gracias.' : '¿Me decís cómo vienen? Gracias.'].filter(Boolean).join('\n');
+}
+function avisoBox(nombre, tel, l, tipo) {
+  const m = msgLista(nombre, l, tipo), link = wa(tel, m), ids = l.map(e => e.id).join(','), txt = tipo === 'rep' ? 'Recordatorio de entrega' : 'Consulta por la zona';
+  return `<div class="acciones">${link ? `<a class="wa" href="${h(link)}" target="_blank" rel="noopener" data-avisar="${h(ids)}" data-quien="${h(nombre)}" data-atxt="${txt}">WhatsApp a ${h(nombre)} con ${l.length}</a>` : ''}<a href="#" data-copy="${h(m)}" data-avisar="${h(ids)}" data-quien="${h(nombre)}" data-atxt="${txt}">Copiar mensaje</a></div>`;
+}
 const done = e => !e.abierto;
 function prio(e) { if (done(e)) return 'OK'; const d = days(e.fecha); if (e.categoria?.startsWith('Cancel') || (e.tipo === 'Flex' && d >= 2) || d >= 7 || e._g?.alerta?.startsWith('GRUPO PARTIDO')) return 'ALTA'; return d >= 3 ? 'MEDIA' : 'NORMAL' }
 function groups() {
@@ -75,12 +121,13 @@ async function loadAll() {
   const tk = sb.from('tickets').select('*').order('actualizado', { ascending: false }).limit(500);
   const nt = sb.from('notificaciones').select('*').order('ts', { ascending: false }).limit(60);
   if (staff()) {
-    const [r, g, p, ev, imp, t, ta, pa, n] = await Promise.all([
+    const [r, g, p, ev, imp, t, ta, pa, n, rp] = await Promise.all([
       sb.from('responsables').select('*').order('nombre'), sb.from('reglas').select('*').order('estado'), sb.from('perfiles').select('*').order('creado'),
       sb.from('eventos').select('*').order('ts', { ascending: false }).limit(40),
       sb.from('importaciones').select('*').eq('terminado', true).order('ts', { ascending: false }).limit(1), tk,
       sb.from('tareas').select('*').or(`hecha.is.null,hecha.gte.${desde}`).order('creado', { ascending: false }).limit(300),
-      sb.from('pases').select('*').order('ts', { ascending: false }).limit(30), nt]);
+      sb.from('pases').select('*').order('ts', { ascending: false }).limit(30), nt, sb.from('repartidores').select('*').order('nombre')]);
+    ST.reps = rp.data || [];
     ST.resp = r.data || []; ST.reglas = g.data || []; ST.perfiles = p.data || []; ST.eventos = ev.data || []; ST.ultImp = imp.data?.[0] || null;
     ST.tickets = t.data || []; ST.tareas = ta.data || []; ST.pases = pa.data || []; ST.notifs = n.data || [];
   } else {
@@ -101,6 +148,7 @@ function realtime() {
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'pases' }, p => { ST.pases.unshift(p.new); soon() })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'perfiles' }, async () => { const { data } = await sb.from('perfiles').select('*').order('creado'); ST.perfiles = data || []; const me = ST.perfiles.find(x => x.id === ME.id); if (me) { if (!me.activo) return sb.auth.signOut(); ME = me } soon() })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'responsables' }, async () => { const { data } = await sb.from('responsables').select('*').order('nombre'); ST.resp = data || []; soon() })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'repartidores' }, async () => { const { data } = await sb.from('repartidores').select('*').order('nombre'); ST.reps = data || []; soon() })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'importaciones' }, p => { if (p.new.terminado) ST.ultImp = p.new; soon() });
   ch.subscribe(s => { ST.online = s === 'SUBSCRIBED'; soon() });
 }
@@ -111,6 +159,13 @@ async function fotosUrls(paths) {
   const falta = paths.filter(p => !ST.urls[p]); if (falta.length) { const { data } = await sb.storage.from('adjuntos').createSignedUrls(falta, 3600); for (const d of data || []) if (d.signedUrl) ST.urls[d.path] = d.signedUrl }
 }
 function shrink(file) { return new Promise((ok, ko) => { const img = new Image(); img.onload = () => { const m = 1600, s = Math.min(1, m / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = img.width * s; c.height = img.height * s; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => b ? ok(b) : ko(new Error('imagen')), 'image/jpeg', .82); URL.revokeObjectURL(img.src) }; img.onerror = () => ko(new Error('No se pudo abrir la imagen')); img.src = URL.createObjectURL(file) }) }
+// fotos de justificación de un envío: envios/<lote>/<archivo>.jpg (solo las ve el equipo)
+async function subirEvid(files) {
+  const lote = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+  const out = []; for (const f of files) { const b = await shrink(f); const path = `envios/${lote}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`; const { error } = await sb.storage.from('adjuntos').upload(path, b, { contentType: 'image/jpeg' }); if (error) throw error; out.push(path) } return out;
+}
+// vuelve a leer algunos envíos del servidor (después de confirmar, por si el tiempo real tarda)
+async function refrescar(ids) { for (let i = 0; i < ids.length; i += 150) { const { data } = await sb.from('envios').select('*').in('id', ids.slice(i, i + 150)); for (const e of data || []) ST.envios.set(e.id, e) } }
 async function subirFotos(ticketId, files) {
   const out = []; for (const f of files) { const b = await shrink(f); const path = `tickets/${ticketId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`; const { error } = await sb.storage.from('adjuntos').upload(path, b, { contentType: 'image/jpeg' }); if (error) throw error; out.push(path) } return out;
 }
@@ -124,6 +179,9 @@ const I = {
   devoluciones: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/>',
   particulares: '<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 13h8M8 17h6"/>',
   movimientos: '<path d="M4 6h16M4 12h10M4 18h6"/>',
+  confirmar: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1h11"/>',
+  recordatorios: '<path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/><path d="M12 8v4l2 2"/>',
+  cierre: '<path d="M12 3a9 9 0 109 9"/><path d="M12 7v5l3 3"/><path d="M17 3l4 4-4 4"/>',
   mas: '<path d="M12 8a2 2 0 100-4 2 2 0 000 4zm0 6a2 2 0 100-4 2 2 0 000 4zm0 6a2 2 0 100-4 2 2 0 000 4z"/>',
   campana: '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0"/>'
 };
@@ -132,10 +190,10 @@ const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 /* =============== armazón =============== */
 function navItems() {
   if (cliente()) return [['inicio', 'Inicio'], ['envios', 'Mis envíos'], ['reclamos', 'Reclamos', ticketsAbiertos().filter(t => t.estado === 'esperando').length], ['mas', 'Cuenta']];
-  return [['inicio', 'Mi turno'], ['envios', 'Envíos', env().filter(e => !done(e) && !e.gestion_ts).length], ['reclamos', 'Reclamos', ST.tickets.filter(t => t.estado === 'nuevo').length], ['equipo', 'Equipo', misTareas().length],
-    ['devoluciones', 'Devoluciones'], ['particulares', 'Particulares'], ['movimientos', 'Movimientos'], ['mas', 'Más']];
+  return [['inicio', 'Mi turno'], ['envios', 'Envíos', env().filter(e => !done(e) && !e.gestion_ts).length], ['confirmar', 'Confirmar', paraConfirmar().length], ['reclamos', 'Reclamos', ST.tickets.filter(t => t.estado === 'nuevo').length],
+    ['recordatorios', 'Recordatorios'], ['devoluciones', 'Devoluciones'], ['particulares', 'Particulares'], ['equipo', 'Equipo', misTareas().length], ['movimientos', 'Movimientos'], ['cierre', 'Cierre del día'], ['mas', 'Más']];
 }
-const SUBV = { ticket: 'reclamos', 'nuevo-reclamo': 'reclamos', cuenta: 'mas', usuarios: 'mas', responsables: 'mas', reglas: 'mas', importar: 'mas', exportar: 'mas' };
+const SUBV = { repartidores: 'recordatorios', ticket: 'reclamos', 'nuevo-reclamo': 'reclamos', cuenta: 'mas', usuarios: 'mas', responsables: 'mas', reglas: 'mas', importar: 'mas', exportar: 'mas' };
 function shell(body) {
   const items = navItems(), cur = SUBV[VIEW] || VIEW, n = unread();
   const movil = cliente() ? items : [items[0], items[1], items[2], items[3], ['mas', 'Más']];
@@ -176,26 +234,28 @@ function vInicio() {
   const tareas = misTareas(); const tkNuevos = ST.tickets.filter(t => t.estado === 'nuevo' || (t.asignado === ME.id && !['resuelto', 'cerrado'].includes(t.estado)));
   const pase = ST.pases.find(p => p.autor !== ME.id && (!p.para || p.para === ME.id));
   const hr = new Date().getHours(); const saludo = hr < 12 ? 'Buen día' : hr < 20 ? 'Buenas tardes' : 'Buenas noches';
-  const paradas = [0, 25, 50, 75, 100];
+  const paradas = [0, 25, 50, 75, 100]; const conf = paraConfirmar().length, conf3 = paraConfirmar().filter(e => salioDias(e) >= 3).length;
   return `<section class="tira" aria-label="Avance del día">
    <h1>${saludo}, ${h(yoNombre())}.</h1>
    <p class="sub">Hoy el equipo gestionó ${hoyG.length} de ${total} envíos. ${urg.length ? `Quedan ${urg.length} urgentes sin tocar.` : 'No quedan urgentes sin tocar.'}</p>
    <div class="ruta" role="img" aria-label="${pct}% del día gestionado"><div class="via"></div><div class="hecho" style="width:${pct}%"></div>
     ${paradas.map(p => `<div class="parada ${pct >= p ? 'ya' : ''}" style="left:${p}%"><i></i><span>${p === 0 ? 'Inicio' : p === 100 ? 'Todo gestionado' : p + '%'}</span></div>`).join('')}
     <svg class="camion" style="left:${pct}%" width="30" height="22" viewBox="0 0 30 22" aria-hidden="true"><rect x="1" y="3" width="17" height="12" rx="2" fill="#fff"/><path d="M18 7h6l4 4v4H18z" fill="#FFB07A"/><circle cx="7" cy="17" r="3" fill="#1E2633" stroke="#fff" stroke-width="2"/><circle cx="23" cy="17" r="3" fill="#1E2633" stroke="#fff" stroke-width="2"/></svg></div>
-   <div class="cifras"><a href="#envios" data-gest="sinhoy"><b>${open.filter(sinGestionHoy).length}</b><span>para reclamar hoy</span></a><a href="#reclamos"><b>${ticketsAbiertos().length}</b><span>reclamos abiertos</span></a><a href="#equipo"><b>${tareas.length}</b><span>tareas para vos</span></a><a href="#movimientos"><b>${cerradosHoy.length}</b><span>cerrados hoy</span></a></div>
+   <a class="cierreb" href="#cierre">${ico('cierre')}Cierre del día</a>
+   <div class="cifras"><a href="#confirmar"><b>${conf}</b><span>para confirmar</span></a><a href="#envios" data-gest="sinhoy"><b>${open.filter(sinGestionHoy).length}</b><span>para reclamar hoy</span></a><a href="#reclamos"><b>${ticketsAbiertos().length}</b><span>reclamos abiertos</span></a><a href="#equipo"><b>${tareas.length}</b><span>tareas para vos</span></a></div>
   </section>
   <div class="dos"><div>
    <section class="panel"><div class="cab"><h2>Para hacer ahora</h2><a href="#envios" data-gest="sinhoy">Ver todo lo pendiente</a></div>
-    ${tareas.length + tkNuevos.length + urg.length ? `<ul class="lista">
+    ${conf + tareas.length + tkNuevos.length + urg.length ? `<ul class="lista">
+     ${conf ? `<li><span class="punto" style="background:${conf3 ? 'var(--alerta)' : 'var(--precintoF)'}"></span><a class="fila-link" href="#confirmar"><span class="cuerpo"><span class="t">${conf} se cerraron en Cardinal y hay que confirmar qué pasó</span><br><span class="note">${conf3 ? `${conf3} hace 3 días o más. ` : ''}Con una nota o una foto, uno por uno o en lote.</span></span></a></li>` : ''}
      ${tareas.slice(0, 6).map(t => `<li><span class="punto" style="background:var(--precintoF)"></span><div class="cuerpo"><span class="t">${h(t.titulo)}</span><br><span class="note">Tarea de ${h(t.de_nombre)}${t.para ? '' : ' para el equipo'}, ${hace(t.creado)}${t.envio_id ? ` · envío <a href="#" data-open="${h(t.envio_id)}">${h(t.envio_id)}</a>` : ''}</span></div><button class="sec mini" data-hecha="${t.id}">Hecha</button></li>`).join('')}
      ${tkNuevos.slice(0, 6).map(t => `<li><span class="punto" style="background:var(--alerta)"></span><a class="fila-link" href="#ticket/${t.id}"><span class="cuerpo"><span class="t">Reclamo #${t.id}: ${h(t.titulo)}</span><br><span class="note">${h(TT[t.tipo] || t.tipo)}${t.cliente ? ', ' + h(t.cliente) : ''}, ${hace(t.creado)}</span></span><span class="chip ${TE[t.estado][1]}">${TE[t.estado][0]}</span></a></li>`).join('')}
-     ${urg.slice(0, 8).map(e => `<li><span class="punto" style="background:var(--cobalto)"></span><div class="cuerpo"><a href="#" data-open="${h(e.id)}" class="t" style="color:inherit">${h(e.dir || e.id)}</a><br><span class="note">${h(e.categoria)}, ${days(e.fecha)} días. Reclamar a ${h(quien(e))}</span></div></li>`).join('')}
+     ${urg.slice(0, 8).map(e => `<li><span class="punto" style="background:var(--cobalto)"></span><div class="cuerpo"><a href="#" data-open="${h(e.id)}" class="t" style="color:inherit">${h(e.dir || e.id)}</a><br><span class="note">${h(e.categoria)}, ${days(e.fecha)} días. ${h(quienTxt(e))}</span></div></li>`).join('')}
     </ul>${urg.length > 8 ? `<p class="note" style="margin-top:8px"><a href="#envios" data-gest="sinhoy">Y ${urg.length - 8} urgentes más</a></p>` : ''}` : '<p class="vacio">Nada urgente. Revisá los reclamos o dejá el pase de turno.</p>'}</section>
    <section class="panel"><div class="cab"><h2>Últimos movimientos</h2><a href="#movimientos">Ver auditoría</a></div><ul class="lista">${ST.eventos.slice(0, 7).map(movLi).join('') || '<li class="vacio">Todavía no hay movimientos.</li>'}</ul></section>
   </div><div>
    ${pase ? paseCard(pase) : `<div class="pase"><div class="cinta"></div><div class="in"><h3>Sin pase de turno</h3><p class="note">Nadie te dejó notas todavía.</p></div></div>`}
-   <section class="panel"><h2>Dejar el pase de turno</h2><p class="note">Contale al que sigue qué hiciste y qué falta. Cada línea de "qué falta" puede quedar como tarea.</p>${paseForm()}</section>
+   <section class="panel"><h2>Dejar el pase de turno</h2><p class="note">Contale al que sigue qué hiciste y qué falta. En <a href="#cierre">Cierre del día</a> te lo armo solo.</p>${paseForm()}</section>
   </div></div>`;
 }
 const movLi = x => `<li><span class="punto" style="background:${DCOL[x.origen] || 'var(--gris)'}"></span><div class="cuerpo"><span>${h(evTxt(x))}</span><br><span class="note">${h(quienEv(x))}, ${hace(x.ts)}${x.envio_id ? ` · <a href="#" data-open="${h(x.envio_id)}">${h(x.envio_id)}</a>` : ''}</span></div></li>`;
@@ -205,11 +265,11 @@ function paseCard(p) {
    ${p.pendiente ? `<strong>Qué falta</strong><pre>${h(p.pendiente)}</pre>` : ''}${p.hice ? `<strong>Qué hizo</strong><pre>${h(p.hice)}</pre>` : ''}
    <p class="note">Al dejarlo había ${r.abiertos ?? '—'} envíos abiertos, ${r.sin_gestion ?? '—'} sin gestionar y ${r.tickets_abiertos ?? '—'} reclamos abiertos. Ese día se gestionaron ${r.gestionados_hoy ?? '—'}.</p></div></article>`;
 }
-function paseForm() {
+function paseForm(hice = '', falta = '') {
   const otros = ST.perfiles.filter(p => p.activo && ['admin', 'operador'].includes(p.rol) && p.id !== ME.id);
   return `<form id="pasef"><label for="pp">Para</label><select id="pp"><option value="">Todo el equipo</option>${otros.map(p => `<option value="${p.id}">${h(p.nombre || p.usuario)}</option>`).join('')}</select>
-  <label for="ph">Qué hice</label><textarea id="ph" rows="3" placeholder="Reclamé zona sur. Cerré 12 cancelados de Casa Jarse."></textarea>
-  <label for="pf">Qué falta (una cosa por línea)</label><textarea id="pf" rows="3" placeholder="Cerrar en Cardinal los 3 de Juncal 2158&#10;Llamar a Sergio por Los Nogales 379"></textarea>
+  <label for="ph">Qué hice</label><textarea id="ph" rows="3" placeholder="Reclamé zona sur. Cerré 12 cancelados de Casa Jarse.">${h(hice)}</textarea>
+  <label for="pf">Qué falta (una cosa por línea)</label><textarea id="pf" rows="${Math.max(3, falta.split('\n').length)}" placeholder="Cerrar en Cardinal los 3 de Juncal 2158&#10;Llamar a Sergio por Los Nogales 379">${h(falta)}</textarea>
   <label class="chk" style="border:0;padding-left:0"><input type="checkbox" id="ptar" checked><span>Crear una tarea por cada línea de "qué falta"</span></label>
   <p class="err" id="pe"></p><button>Dejar el pase</button></form>`;
 }
@@ -228,9 +288,10 @@ function envioRow(e) {
   return `<button class="envio p-${p}" data-open="${h(e.id)}"><span class="barra"></span><span class="cuerpo" style="flex:1">
    <span class="dir">${h(e.dir || 'Sin dirección')}</span>
    <span class="meta"><span>${h(e.loc)} ${h(e.cp)}</span><span class="id">${h(e.id)}</span><span>${h(e.cliente)}</span>${e.tipo ? `<span>${h(e.tipo)}</span>` : ''}</span>
-   <span><span class="chip ${estC(e.estado)}">${h(e.estado)}</span>${e.categoria && !['Cerrado', 'Pendiente de entrega'].includes(e.categoria) ? `<span class="chip c-gris">${h(e.categoria)}</span>` : ''}${g ? `<span class="chip c-vio">Grupo de ${g.n}</span>` : ''}${e.resultado ? `<span class="chip ${RESC[e.resultado] || 'c-gris'}">${h(e.resultado)}</span>` : ''}</span>
+   ${staff() ? `<span class="quienl">${quienHtml(e)}</span>` : ''}
+   <span><span class="chip ${estC(e.estado)}">${h(e.estado)}</span>${e.categoria && !['Cerrado', 'Pendiente de entrega'].includes(e.categoria) ? `<span class="chip c-gris">${h(e.categoria)}</span>` : ''}${g ? `<span class="chip c-vio">Grupo de ${g.n}</span>` : ''}${e.resultado ? `<span class="chip ${RESC[e.resultado] || 'c-gris'}">${h(e.resultado)}</span>` : ''}${e.con_foto && staff() ? '<span class="chip c-vio">Con foto</span>' : ''}</span>
    ${g && !g.alerta.startsWith('Mismo destino') ? `<span class="note c-nar" style="display:block;font-weight:600">${h(g.alerta)}</span>` : ''}
-  </span><span class="der">${e.fecha ? `${dd(e.fecha)}<br>${days(e.fecha)} días` : ''}<br>${staff() ? (done(e) ? '' : e.gestion_ts ? `<span class="c-ok">${h(e.gestion_por)}</span>` : '<span class="c-mal">Sin gestionar</span>') : ''}</span></button>`;
+  </span><span class="der">${e.fecha ? `${dd(e.fecha)}<br><span class="${done(e) ? '' : days(e.fecha) >= 4 ? 'c-mal' : days(e.fecha) >= 2 ? 'c-nar' : 'c-ok'}">${days(e.fecha)} días</span>` : ''}<br>${staff() ? (done(e) ? '' : e.gestion_ts ? `<span class="${isToday(e.gestion_ts) ? 'c-ok' : 'c-nar'}">${h(e.gestion_por)}, ${isToday(e.gestion_ts) ? 'hoy' : hace(e.gestion_ts)}</span>` : '<span class="c-mal">Sin gestionar</span>') : ''}</span></button>`;
 }
 const CATS = () => [...new Set([...env().map(e => e.categoria), ...ST.reglas.map(r => r.categoria), SALIO])].filter(Boolean).sort();
 function filtered(soloAbiertos) {
@@ -238,7 +299,12 @@ function filtered(soloAbiertos) {
   return env().filter(e => {
     if (soloAbiertos && done(e)) return false;
     if (q && !norm([e.id, e.ext, e.dir, e.loc, e.cliente, e.chofer, e.asignado, e.cp, e.comprador, e.destinatario, e.id_cliente].join(' ')).includes(q)) return false;
-    if (F.resp && quien(e) !== F.resp) return false;
+    if (F.resp) { const t = tiene(e);
+      if (F.resp === '__sin') { if (t.t === 'lo' || t.t === 'cardinal') return false }
+      else if (F.resp.startsWith('jefe:')) { if (sug(e)?.r.nombre !== F.resp.slice(5)) return false }
+      else if (t.t + ':' + t.n !== F.resp) return false }
+    if (F.nodo && (sug(e)?.r.nodo || '') !== F.nodo) return false;
+    if (F.foto && (F.foto === 'con') !== !!e.con_foto) return false;
     if (F.origen === 'inversa' && !INV(e.tipo)) return false;
     if (F.origen === 'excel' && !(e.origen || []).includes('excel')) return false;
     if (F.cat === '__abiertos' && done(e)) return false;
@@ -251,29 +317,42 @@ function filtered(soloAbiertos) {
   }).sort((a, b) => ({ ALTA: 0, MEDIA: 1, NORMAL: 2, OK: 3 }[prio(a)] - { ALTA: 0, MEDIA: 1, NORMAL: 2, OK: 3 }[prio(b)]) || String(a.fecha).localeCompare(String(b.fecha)));
 }
 function filtros() {
-  const names = [...new Set(env().map(quien))].sort();
+  const ts = env().filter(e => !done(e)).map(tiene); const lo = uniq(ts.filter(t => t.t === 'lo').map(t => t.n)), car = uniq(ts.filter(t => t.t === 'cardinal').map(t => t.n)), nodos = uniq(ST.resp.map(r => r.nodo || 'Nodo 1'));
+  const opt = (v, t) => `<option value="${h(v)}" ${F.resp === v ? 'selected' : ''}>${h(t)}</option>`;
   return `<div class="panel fila" style="padding:14px 18px">
    ${cliente() ? `<div><label for="fq">Buscar</label><input id="fq" value="${h(F.q)}" placeholder="ID, dirección"></div>` : ''}
-   ${staff() ? `<div><label for="fr">Responsable o repartidor</label><select id="fr"><option value="">Todos</option>${names.map(n => `<option ${F.resp === n ? 'selected' : ''}>${h(n)}</option>`).join('')}</select></div>` : ''}
+   ${staff() ? `<div><label for="fr">Quién lo tiene</label><select id="fr"><option value="">Todos</option>${opt('__sin', 'Sin chofer en Cardinal ni asignado')}
+     <optgroup label="Jefe de zona (sugerido por la localidad)">${ST.resp.map(r => opt('jefe:' + r.nombre, r.nombre + ' (' + (r.nodo || 'Nodo 1') + ')')).join('')}</optgroup>
+     <optgroup label="Chofer en Cardinal">${car.map(n => opt('cardinal:' + n, n)).join('')}</optgroup>
+     <optgroup label="Lo tiene (confirmado por el equipo)">${lo.map(n => opt('lo:' + n, n)).join('')}</optgroup></select></div>
+   ${nodos.length > 1 ? `<div><label for="fn">Nodo</label><select id="fn"><option value="">Todos</option>${nodos.map(n => `<option ${F.nodo === n ? 'selected' : ''}>${h(n)}</option>`).join('')}</select></div>` : ''}` : ''}
    <div><label for="fc">Situación</label><select id="fc"><option value="__abiertos" ${F.cat === '__abiertos' ? 'selected' : ''}>Todos los abiertos</option><option value="" ${F.cat === '' ? 'selected' : ''}>Todos, también cerrados</option>${CATS().map(c => `<option ${F.cat === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div>
    ${staff() ? `<div><label for="fo">Tipo</label><select id="fo">${[['', 'Todos'], ['inversa', 'Inversas, retiros y cambios'], ['excel', 'Vinieron en Excel de cliente']].map(([v, t]) => `<option value="${v}" ${F.origen === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
    <div><label for="fg">Gestión</label><select id="fg">${[['', 'Todas'], ['sinhoy', 'Sin gestionar hoy'], ['sin', 'Nunca gestionados'], ['hoy', 'Gestionados hoy']].map(([v, t]) => `<option value="${v}" ${F.gest === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+   <div><label for="ff">Fotos</label><select id="ff">${[['', 'Con o sin foto'], ['con', 'Con foto'], ['sin', 'Sin foto']].map(([v, t]) => `<option value="${v}" ${(F.foto || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
    <label class="chk fijo" style="border:0;padding:0 0 10px"><input type="checkbox" id="fa" ${F.alerta ? 'checked' : ''}><span>Solo grupos</span></label>` : ''}</div>`;
 }
 function vEnvios() {
   const l = filtered();
   return `<div class="cab"><h1>${cliente() ? 'Mis envíos' : 'Envíos'}</h1><span class="note">${l.length} envío(s)${F.q ? ` con "${h(F.q)}" · <a href="#" id="fqx">Borrar búsqueda</a>` : ''}</span></div>${filtros()}
-  ${F.cat === SALIO && l.length && staff() ? `<div class="aviso c-nar">Estaban abiertos y no vinieron en el último export completo: casi seguro se entregaron o cerraron en Cardinal. <button class="mini urg" id="cerrarSalio" style="margin-left:8px">Marcar los ${l.length} como Cerrado OK</button></div>` : ''}
+  ${F.cat === SALIO && l.length && staff() ? `<div class="aviso c-nar">Estos se cerraron en Cardinal y hay que confirmar qué pasó, con una nota o una foto. <a href="#confirmar">Ir a Confirmar</a></div>` : ''}
+  ${staff() && String(F.resp || '').startsWith('jefe:') ? jefeBox(F.resp.slice(5), l.filter(e => !done(e))) : ''}
   <div class="panel" style="padding:4px 14px">${l.length ? l.slice(0, 300).map(envioRow).join('') : '<p class="vacio">No hay envíos con estos filtros.</p>'}</div>${l.length > 300 ? '<p class="note">Mostrando 300. Afiná los filtros.</p>' : ''}`;
 }
+function jefeBox(nombre, ab) {
+  const r = ST.resp.find(x => x.nombre === nombre); if (!r || !ab.length) return '';
+  return `<section class="panel"><h3>Reclamarle todo junto a ${h(r.nombre)}</h3><p class="note">Un solo mensaje con los ${ab.length} abiertos de su zona${ab.length > 40 ? ' (van los primeros 40)' : ''}. Al mandarlo o copiarlo queda anotada la consulta en cada envío. Recordá que es el jefe <b>sugerido</b> por la localidad.</p>${avisoBox(r.nombre, r.tel, ab, 'jefe')}</section>`;
+}
 async function openDetail(id, keep) {
-  const [ev, e] = await Promise.all([staff() ? sb.from('eventos').select('*').eq('envio_id', id).order('ts', { ascending: false }).limit(200) : { data: [] }, sb.from('envios').select('*').eq('id', id).maybeSingle()]);
+  const [ev, e, j] = await Promise.all([staff() ? sb.from('eventos').select('*').eq('envio_id', id).order('ts', { ascending: false }).limit(200) : { data: [] }, sb.from('envios').select('*').eq('id', id).maybeSingle(),
+    staff() ? sb.from('evidencias').select('*').eq('envio_id', id).order('ts', { ascending: false }) : { data: [] }]);
   if (e.data) ST.envios.set(id, e.data); else if (!keep) { toast('No encontré ese envío.', 1); return }
-  if (!keep) DRES = e.data?.resultado || '';
+  if (!keep) { DRES = e.data?.resultado || ''; JF = [] }
+  DLGJ = j.data || []; await fotosUrls(DLGJ.flatMap(x => x.fotos || []));
   DLG = id; DLGEV = ev.data || []; render(); if (!keep) document.querySelector('.cajon>div')?.scrollTo(0, 0);
 }
 function detail(id) {
-  const e = ST.envios.get(id); if (!e) return ''; groups(); const r = zona(e), g = e._g, p = prio(e); const tks = ST.tickets.filter(t => t.envio_id === id);
+  const e = ST.envios.get(id); if (!e) return ''; groups(); const sg = sug(e), r = sg?.r, g = e._g, p = prio(e); const tks = ST.tickets.filter(t => t.envio_id === id);
   const msg = `Hola${r ? ' ' + r.nombre : ''}, soy ${yoNombre()} de seguimiento. Consulto por ${INV(e.tipo) ? 'el ' + e.tipo.toUpperCase() : 'el envío'} ${e.id}${e.ext ? ' (' + e.ext + ')' : ''}, ${e.dir}, ${e.loc}. ¿Cómo viene?`;
   const link = r && staff() ? wa(r.tel, msg) : '';
   const tl = []; for (const it of DLGEV) { const last = tl[tl.length - 1]; const who = quienEv(it); if (last && last.who === who && Math.abs(new Date(last.ts) - new Date(it.ts)) < 10000) last.txt.push(evTxt(it)); else tl.push({ ts: it.ts, who, tipo: it.origen, txt: [evTxt(it)] }) }
@@ -286,13 +365,19 @@ function detail(id) {
    ${staff() ? (e.gestion_ts ? `<div class="aviso c-ok">Última gestión: ${h(e.gestion_por)}, ${hora(e.gestion_ts)}</div>` : done(e) ? '' : '<div class="aviso c-mal">Nadie lo gestionó todavía.</div>') : ''}
    ${g && staff() ? `<div class="aviso c-vio">${h(g.alerta)}. Va con: ${g.ids.filter(x => x !== id).map(x => `<a href="#" data-open="${h(x)}">${h(x)}</a>`).join(', ')}</div>` : ''}
    ${tks.length ? `<div class="aviso c-azul">Reclamos de este envío: ${tks.map(t => `<a href="#ticket/${t.id}">#${t.id} ${h(TE[t.estado][0].toLowerCase())}</a>`).join(', ')}</div>` : ''}
-   ${staff() ? `<section class="panel"><h3>¿Qué pasó?</h3><div class="chips" id="chips">${RES.map(x => `<button type="button" class="${RESC[x] || 'c-gris'} ${DRES === x ? 'on' : ''}" data-res="${h(x)}"><i></i><span>${h(x)}</span></button>`).join('')}</div>
+   ${staff() ? `<section class="panel"><h3>¿Quién lo tiene?</h3><p style="margin:0 0 6px">${quienHtml(e)}</p>
+    ${sg && !e.asignado ? `<p class="note">${chofer(e) ? 'Para comparar: ' : ''}el jefe de la zona${e.loc ? ' ' + h(e.loc) : ''}${sg.sab ? ' los sábados' : ''} es <b>${h(sg.r.nombre)}</b> (${h(sg.r.nodo || 'Nodo 1')}${sg.sinSab ? '; para los sábados no hay dato cargado' : ''}). Es una sugerencia por la localidad: confirmalo antes de darlo por hecho.</p>
+    <div class="fila"><div class="fijo"><button class="sec mini" data-lotiene="${h(sg.r.nombre)}">Confirmé que lo tiene ${h(sg.r.nombre)}</button></div>${chofer(e) ? `<div class="fijo"><button class="sec mini" data-lotiene="${h(chofer(e))}">Confirmé que lo tiene ${h(chofer(e))}</button></div>` : ''}</div>` : ''}</section>
+   <section class="panel"><h3>¿Qué pasó?</h3><div class="chips" id="chips">${RES.map(x => `<button type="button" class="${RESC[x] || 'c-gris'} ${DRES === x ? 'on' : ''}" data-res="${h(x)}"><i></i><span>${h(x)}</span></button>`).join('')}</div>
     <div class="fila"><div><label for="gc">Cómo lo consultaste</label><select id="gc">${['WhatsApp', 'Llamada', 'Grupo de reporte', 'En persona', 'Sin contacto (solo actualizo)'].map(x => `<option>${x}</option>`).join('')}</select></div><div><label for="gq">A quién</label><input id="gq" value="${h(r?.nombre || e.chofer || '')}"></div></div>
     <label for="ga">¿Quién tiene el paquete?</label><input id="ga" value="${h(e.asignado || '')}" list="gal" placeholder="Repartidor, depósito"><datalist id="gal"><option value="Depósito">${ST.resp.map(r => `<option value="${h(r.nombre)}">`).join('')}</datalist>
-    <label for="gn">Qué respondió, o una nota</label><textarea id="gn" rows="2" placeholder="Lo tiene en la camioneta, sale mañana"></textarea>
+    <label for="gn">Qué respondió, o por qué</label><textarea id="gn" rows="2" placeholder="Lo tiene en la camioneta, sale mañana"></textarea>
+    <div id="gmot" class="aviso c-nar" ${PIDE.includes(DRES) && DRES !== (e.resultado || '') ? '' : 'hidden'}>Para marcarlo así escribí por qué o subí una foto (del paquete, la etiqueta, el remito o una captura de Cardinal). Queda en la auditoría.</div>
+    <label for="gfo">Foto o captura (opcional)</label><input id="gfo" type="file" accept="image/*" multiple><div class="previas" id="gprev">${JF.map(f => `<img src="${URL.createObjectURL(f)}" alt="">`).join('')}</div>
     <p class="err" id="ge"></p><button id="gsave" style="width:100%">Guardar gestión</button></section>
+   ${DLGJ.length ? `<h3>Justificaciones</h3><ul class="lista panel" style="padding:4px 14px">${DLGJ.map(j => `<li><span class="punto" style="background:var(--violeta)"></span><div class="cuerpo"><span class="t">${h(j.motivo)}</span>${j.nota ? `<br>${h(j.nota)}` : ''}<br><span class="note">${h(j.usuario)}, ${hora(j.ts)}</span>${(j.fotos || []).length ? `<div class="fotos">${j.fotos.map(f => ST.urls[f] ? `<img src="${h(ST.urls[f])}" alt="Foto de la justificación" data-ver="${h(ST.urls[f])}">` : '').join('')}</div>` : ''}</div></li>`).join('')}</ul>` : ''}
    <h3>Historial</h3>${tl.length ? `<ul class="tl">${tl.map(x => `<li style="--dc:${DCOL[x.tipo] || 'var(--gris)'}"><div class="w">${hora(x.ts)}, ${h(x.who)}</div>${x.txt.map(t => `<div>${h(t)}</div>`).join('')}</li>`).join('')}</ul>` : '<p class="note">Cargando historial…</p>'}` : ''}
-   <details class="datos"><summary>Datos del envío</summary><dl class="kv">${[['ID', e.id], ['ID externo', e.ext], ['ID del cliente', e.id_cliente], ['Chofer en Cardinal', e.chofer], ['Lo tiene', e.asignado], ['Comprador', e.comprador || e.destinatario], ['Tipo según el cliente', e.tipo_cliente], ['Cerrado en Cardinal', e.cerrado_cardinal ? hora(e.cerrado_cardinal) + ', ' + (e.cerrado_cardinal_por || '') : ''], ['Visto en Cardinal', e.visto_cardinal ? hora(e.visto_cardinal) : ''], ['Nota', e.nota], ['Última actualización', hora(e.actualizado) + (e.actualizado_por ? ', ' + e.actualizado_por : '')]].filter(x => x[1]).map(([a, b]) => `<dt>${a}</dt><dd>${h(b)}</dd>`).join('')}</dl></details>
+   <details class="datos"><summary>Datos del envío</summary><dl class="kv">${[['ID', e.id], ['ID externo', e.ext], ['ID del cliente', e.id_cliente], ['Chofer en Cardinal', e.chofer], ['Lo tiene', e.asignado], ['Comprador', e.comprador || e.destinatario], ['Tipo según el cliente', e.tipo_cliente], ['Cerrado en Cardinal', e.cerrado_cardinal ? hora(e.cerrado_cardinal) + ', ' + (e.cerrado_cardinal_por || '') : ''], ['No vino en el export de abiertos', e.salio_de_cardinal && e.categoria === SALIO ? hora(e.salio_de_cardinal) : ''], ['Confirmado', e.confirmado ? hora(e.confirmado) + ', ' + (e.confirmado_por || '') : ''], ['Visto en Cardinal', e.visto_cardinal ? hora(e.visto_cardinal) : ''], ['Nota', e.nota], ['Última actualización', hora(e.actualizado) + (e.actualizado_por ? ', ' + e.actualizado_por : '')]].filter(x => x[1]).map(([a, b]) => `<dt>${a}</dt><dd>${h(b)}</dd>`).join('')}</dl></details>
   </div></div></div>`;
 }
 
@@ -369,19 +454,118 @@ function vEquipo() {
   </div></div>`;
 }
 
+/* =============== CONFIRMAR (se cerraron en Cardinal) =============== */
+function jPanel(ctx) {
+  const n = SEL.size, opts = ctx === 'devol' ? DEVMOT : MOT;
+  return `<section class="panel just" id="jp"><h2>${n ? `${n} seleccionado${n > 1 ? 's' : ''}` : 'Elegí envíos de la lista'}</h2>
+   <p class="note" style="margin:0 0 6px">1. Qué pasó</p><div class="chips">${opts.map(([t, , c]) => `<button type="button" class="${c} ${JM && JM[0] === t ? 'on' : ''}" data-jm="${h(t)}"><i></i><span>${h(t)}</span></button>`).join('')}</div>
+   <label for="jn">2. Por qué (obligatorio si no subís foto)</label><textarea id="jn" rows="3" placeholder="${ctx === 'devol' ? 'Lo trajo Néstor, está en el estante de Casa Jarse' : 'Vi en Cardinal que figura Entregado el 11/12'}">${h(JN)}</textarea>
+   <label for="jfo">3. Foto o captura (opcional, mejor si hay)</label><input id="jfo" type="file" accept="image/*" multiple><div class="previas" id="jprev">${JF.map(f => `<img src="${URL.createObjectURL(f)}" alt="">`).join('')}</div>
+   <p class="err" id="jerr"></p><button id="jgo" style="width:100%" ${n && JM ? '' : 'disabled'}>${n && JM ? `Confirmar ${n}: ${h(JM[0])}` : 'Confirmar'}</button>
+   <p class="note" style="margin-top:8px">Queda en Movimientos y en la ficha de cada envío, con tu nombre y la hora. No se puede borrar.</p></section>`;
+}
+function confRow(e) {
+  const d = salioDias(e);
+  return `<label class="chk"><input type="checkbox" data-sel="${h(e.id)}" ${SEL.has(e.id) ? 'checked' : ''}><span style="flex:1"><b>${h(e.dir || e.id)}</b>${e.loc ? ', ' + h(e.loc) : ''}<br>
+   <span class="note">${h(e.cliente)}${e.tipo ? ', ' + h(e.tipo) : ''}. Último estado en Cardinal: <b>${h(e.estado)}</b>. <span class="id">${h(e.id)}</span></span><br>${quienHtml(e)}<br>
+   <span class="chip ${d >= 3 ? 'c-mal' : d >= 1 ? 'c-nar' : 'c-gris'}">No vino ${d ? `hace ${d} día${d > 1 ? 's' : ''}` : 'hoy'}</span><span class="chip c-azul">${h(pista(e))}</span>${e.con_foto ? '<span class="chip c-vio">Con foto</span>' : ''}${e.gestion_ts && isToday(e.gestion_ts) ? `<span class="chip c-ok">Gestionado hoy</span>` : ''} <a href="#" data-open="${h(e.id)}">Ver ficha</a></span></label>`;
+}
+function vConfirmar() {
+  const base = paraConfirmar(), q = norm(CF.q);
+  const l = base.filter(e => (!q || norm([e.id, e.ext, e.dir, e.loc, e.cliente, e.chofer].join(' ')).includes(q))
+    && (!CF.resp || (CF.resp.startsWith('jefe:') ? sug(e)?.r.nombre === CF.resp.slice(5) : chofer(e) === CF.resp.slice(9)))
+    && (!CF.dias || salioDias(e) >= Number(CF.dias)) && (!CF.foto || (CF.foto === 'con') === !!e.con_foto) && (!CF.cli || e.cliente === CF.cli))
+    .sort((a, b) => salioDias(b) - salioDias(a) || String(a.fecha).localeCompare(String(b.fecha)));
+  const jefes = uniq(base.map(e => sug(e)?.r.nombre).filter(Boolean)), chs = uniq(base.map(chofer).filter(Boolean)), clis = uniq(base.map(e => e.cliente).filter(Boolean));
+  const viejos = base.filter(e => salioDias(e) >= 3).length;
+  return `<div class="cab"><h1>Confirmar</h1><span class="note">${base.length} para confirmar${viejos ? `, <b class="c-mal">${viejos} hace 3 días o más</b>` : ''}</span></div>
+  <p class="note" style="max-width:76ch">Estaban abiertos acá y <b>no vinieron en el último export de abiertos</b> de Cardinal: allá ya se entregaron o se devolvieron. Elegí uno o varios, decí qué pasó y por qué. Si tenés una foto o una captura, sumala. Te lo recuerdo todos los días hasta que esté confirmado.</p>
+  ${base.length ? `<div class="panel fila" style="padding:14px 18px"><div><label for="cq">Buscar</label><input id="cq" value="${h(CF.q)}" placeholder="ID, dirección, cliente"></div>
+   <div><label for="cr">Jefe sugerido o chofer</label><select id="cr"><option value="">Todos</option><optgroup label="Jefe de zona (sugerido)">${jefes.map(n => `<option value="jefe:${h(n)}" ${CF.resp === 'jefe:' + n ? 'selected' : ''}>${h(n)}</option>`).join('')}</optgroup><optgroup label="Chofer en Cardinal">${chs.map(n => `<option value="cardinal:${h(n)}" ${CF.resp === 'cardinal:' + n ? 'selected' : ''}>${h(n)}</option>`).join('')}</optgroup></select></div>
+   <div><label for="cd">Hace cuánto</label><select id="cd">${[['', 'Todos'], ['1', '1 día o más'], ['3', '3 días o más'], ['7', '7 días o más']].map(([v, t]) => `<option value="${v}" ${CF.dias === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+   <div><label for="cfo">Fotos</label><select id="cfo">${[['', 'Con o sin foto'], ['con', 'Con foto'], ['sin', 'Sin foto']].map(([v, t]) => `<option value="${v}" ${CF.foto === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+   <div><label for="ccl">Cliente</label><select id="ccl"><option value="">Todos</option>${clis.map(c => `<option ${CF.cli === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div></div>
+  <div class="dos conf"><div class="panel" style="padding:4px 14px">${l.length ? `<label class="chk" style="font-weight:650;border-top:0"><input type="checkbox" id="csall" ${l.every(e => SEL.has(e.id)) ? 'checked' : ''}><span>Seleccionar los ${l.length} que se ven</span></label>${l.slice(0, 300).map(confRow).join('')}` : '<p class="vacio">Nada con estos filtros.</p>'}</div>
+   <div>${jPanel('confirmar')}</div></div>` : '<div class="panel"><p class="vacio">No hay nada para confirmar. Cuando importes el export de abiertos marcando "trae todos los abiertos", lo que no venga aparece acá.</p></div>'}`;
+}
+
 /* =============== DEVOLUCIONES =============== */
-const etapa = e => ['Rendido al vendedor'].includes(e.resultado) ? 'devuelto' : e.resultado === 'Lista para devolver' ? 'lista' : ['En depo', 'Ingresó a depo', 'Recuperado en depo'].includes(e.resultado) ? 'depo' : 'calle';
+const etapa = e => e.resultado === 'Rendido al vendedor' ? 'devuelto' : e.resultado === 'Lista para devolver' ? 'lista' : DEPO.includes(e.resultado) ? 'depo' : e.gestion_tipo === 'reclamo' ? 'pedido' : 'sinpedir';
+const esDevol = e => (INV(e.tipo) || ['Pedido Cancelado', 'Devolución'].includes(e.estado) || ['En devolución', 'Cancelado: recuperar'].includes(e.categoria) || ['Lista para devolver', 'Rendido al vendedor', ...DEPO].includes(e.resultado))
+  && (!done(e) || (e.resultado === 'Rendido al vendedor' && days(e.actualizado) <= 7));
 function vDevoluciones() {
-  const base = env().filter(e => (INV(e.tipo) || ['En devolución', 'Cancelado: recuperar'].includes(e.categoria) || ['Lista para devolver', 'Rendido al vendedor', 'Ingresó a depo', 'Recuperado en depo'].includes(e.resultado)) && (!done(e) || isToday(e.actualizado)));
-  const clientes = [...new Set(base.map(e => e.cliente).filter(Boolean))].sort(); const l = base.filter(e => !DEV.cliente || e.cliente === DEV.cliente);
-  const cols = [['calle', 'En la calle', 'Hay que traerlas al depósito'], ['depo', 'En el depósito', 'Separar y preparar por cliente'], ['lista', 'Listas para devolver', 'Esperan que las retire o se lleven al vendedor'], ['devuelto', 'Devueltas hoy', 'Rendidas al vendedor']];
+  const base = env().filter(esDevol);
+  const clientes = uniq(base.map(e => e.cliente).filter(Boolean)); const l = base.filter(e => !DEV.cliente || e.cliente === DEV.cliente);
+  const cols = [['sinpedir', 'Sin pedir', 'Nadie se lo pidió todavía al jefe de zona o al chofer'], ['pedido', 'Pedidos', 'Ya se pidieron: esperando que vuelvan'], ['depo', 'En el depósito', 'Separar por tienda'], ['lista', 'Listas para devolver', 'Esperan que las retire la tienda'], ['devuelto', 'Devueltas', 'Últimos 7 días']];
   const tks = ST.tickets.filter(t => ['devolucion', 'cambio', 'cancelacion'].includes(t.tipo) && !['resuelto', 'cerrado'].includes(t.estado));
+  const porPedir = l.filter(e => ['sinpedir', 'pedido'].includes(etapa(e)) && !(isToday(e.gestion_ts) && e.gestion_tipo === 'reclamo'));
+  const grupos = new Map(); for (const e of porPedir) { const k = chofer(e) || sug(e)?.r.nombre || ''; if (!k) continue; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(e) }
   return `<div class="cab"><h1>Devoluciones, inversas y cambios</h1><span class="note">${l.length} paquete(s)</span></div>
-  <p class="note" style="max-width:72ch">Cancelados, inversas, retiros y cambios hasta que vuelven al vendedor. Elegí paquetes y movelos de etapa: cada paso queda en el historial del envío.</p>
-  <div class="panel fila" style="padding:14px 18px"><div><label for="dvc">Cliente</label><select id="dvc"><option value="">Todos</option>${clientes.map(c => `<option ${DEV.cliente === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div>
-   <div class="fijo"><button class="sec" data-etapa="Ingresó a depo" ${SEL.size ? '' : 'disabled'}>Llegó al depósito</button></div><div class="fijo"><button class="sec" data-etapa="Lista para devolver" ${SEL.size ? '' : 'disabled'}>Lista para devolver</button></div><div class="fijo"><button data-etapa="Rendido al vendedor" ${SEL.size ? '' : 'disabled'}>Devuelta al vendedor</button></div></div>
-  <div class="dos" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">${cols.map(([k, t, d]) => { const x = l.filter(e => etapa(e) === k); return `<section class="panel"><div class="cab"><h3>${t}</h3><b class="id">${x.length}</b></div><p class="note">${d}</p>${x.length ? x.slice(0, 120).map(e => `<label class="chk"><input type="checkbox" data-sel="${h(e.id)}" ${SEL.has(e.id) ? 'checked' : ''}><span><b>${h(e.dir)}</b><br><span class="note">${h(e.cliente)}, ${h(e.tipo || '')} ${h(e.estado)}. <a href="#" data-open="${h(e.id)}">Ver</a></span></span></label>`).join('') : '<p class="vacio">Vacío.</p>'}</section>` }).join('')}</div>
+  <p class="note" style="max-width:74ch">Cancelados, inversas, retiros y cambios hasta que vuelven a la tienda. Elegí paquetes y movelos de etapa: cada paso pide un porqué (o una foto) y queda en la ficha del envío.</p>
+  <div class="panel fila" style="padding:14px 18px"><div><label for="dvc">Cliente (tienda)</label><select id="dvc"><option value="">Todas</option>${clientes.map(c => `<option ${DEV.cliente === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div></div>
+  ${SEL.size ? jPanel('devol') : ''}
+  <div class="dos" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">${cols.map(([k, t, d]) => { const x = l.filter(e => etapa(e) === k); return `<section class="panel"><div class="cab"><h3>${t}</h3><b class="id">${x.length}</b></div><p class="note">${d}</p>${x.length ? x.slice(0, 120).map(e => `<label class="chk"><input type="checkbox" data-sel="${h(e.id)}" ${SEL.has(e.id) ? 'checked' : ''}><span><b>${h(e.dir)}</b><br><span class="note">${h(e.cliente)}, ${h(e.tipo || '')} ${h(e.estado)}${k === 'pedido' && e.gestion_ts ? `. Pedido ${hace(e.gestion_ts)}` : ''}. <a href="#" data-open="${h(e.id)}">Ver</a></span><br><span class="note">${h(quienTxt(e))}</span></span></label>`).join('') : '<p class="vacio">Vacío.</p>'}</section>` }).join('')}</div>
+  ${grupos.size ? `<section class="panel"><h2>Pedirlos por WhatsApp, uno por persona</h2><p class="note">Los que faltan pedir hoy, agrupados por chofer de Cardinal o, si no tiene, por jefe de zona sugerido. Al mandar o copiar, pasan a "Pedidos".</p>
+   ${[...grupos].sort((a, b) => b[1].length - a[1].length).map(([k, x]) => `<div class="grupo"><b>${h(k)}</b> <span class="note">${x.length} paquete(s)</span>${avisoBox(k, telDe(k), x, 'jefe')}</div>`).join('')}</section>` : ''}
   ${tks.length ? `<h2>Reclamos de devolución abiertos</h2>${ticketList(tks)}` : ''}`;
+}
+
+/* =============== RECORDATORIOS (repartidores y jefes de zona) =============== */
+function vRecordar() {
+  const base = env().filter(e => !done(e) && e.categoria !== SALIO && !DEPO.includes(e.resultado) && e.resultado !== 'Lista para devolver'
+    && (RC.tipo === '' || (RC.tipo === 'flex' ? e.tipo === 'Flex' : e.tipo !== 'Flex' || (e.origen || []).includes('excel')))
+    && (RC.cuando === 'todo' || !e.fecha || e.fecha <= today()) && (RC.cuando !== 'hoy' || e.fecha === today()));
+  const grupos = new Map();
+  for (const e of base) {
+    let k = '';
+    if (RC.ver === 'rep') { if (!ENTREGA.includes(e.estado) && !(e.origen || []).includes('excel')) continue; k = chofer(e) || (e.asignado && e.asignado !== 'Depósito' ? e.asignado : '') }
+    else k = sug(e)?.r.nombre || '';
+    if (!k) continue; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(e);
+  }
+  const sinPersona = base.filter(e => RC.ver === 'rep' ? (ENTREGA.includes(e.estado) && !chofer(e) && !e.asignado) : !sug(e)).length;
+  const gl = [...grupos].sort((a, b) => b[1].length - a[1].length);
+  const cardHtml = ([k, l]) => { const tel = RC.ver === 'rep' ? telDe(k) : (ST.resp.find(r => r.nombre === k)?.tel || ''); const av = l.filter(e => isToday(e.gestion_ts) && e.gestion_tipo === 'reclamo').length; const r = RC.ver === 'jefe' ? ST.resp.find(x => x.nombre === k) : null;
+    return `<section class="panel"><div class="cab"><h3>${h(k)}${r ? ` <span class="chip c-gris">${h(r.nodo || 'Nodo 1')}</span>` : ''}</h3><span class="note">${l.length} paquete(s)${av ? `, <span class="c-ok">avisado hoy: ${av}</span>` : ''}</span></div>
+     <ul class="mini">${l.slice(0, 8).map(e => `<li><a href="#" data-open="${h(e.id)}">${h(e.dir || e.id)}</a>${e.loc ? ', ' + h(e.loc) : ''} <span class="note">${h(e.estado)}${e.fecha ? ', ' + days(e.fecha) + ' d' : ''}</span></li>`).join('')}</ul>${l.length > 8 ? `<p class="note">Y ${l.length - 8} más (van todos en el mensaje, hasta 40).</p>` : ''}
+     ${avisoBox(k, tel, l, RC.ver === 'rep' ? 'rep' : 'jefe')}${!tel && RC.ver === 'rep' ? `<p class="note">No tengo su WhatsApp. <a href="#" data-reptel="${h(k)}">Cargarlo</a></p>` : ''}</section>` };
+  const sinTel = uniq(env().filter(e => !done(e)).map(chofer).filter(n => n && !repDe(n)));
+  return `<div class="cab"><h1>Recordatorios</h1><span class="note">${base.length} abiertos con estos filtros</span></div>
+  <div class="seg" role="tablist"><button role="tab" class="${RC.ver === 'rep' ? 'on' : ''}" data-rc="rep">A los repartidores</button><button role="tab" class="${RC.ver === 'jefe' ? 'on' : ''}" data-rc="jefe">A los jefes de zona</button></div>
+  <p class="note" style="max-width:74ch">${RC.ver === 'rep' ? 'Lo que cada repartidor tiene en Cardinal y todavía no entregó. Un toque y le llega un solo WhatsApp con su lista; en cada envío queda anotado que se le recordó.' : 'Todo lo abierto agrupado por el jefe de zona <b>sugerido</b> por la localidad (Nodo y sábados incluidos). Un solo mensaje por jefe con todas las direcciones.'}</p>
+  <div class="panel fila" style="padding:14px 18px"><div><label for="rct">Tipo</label><select id="rct">${[['', 'Todos'], ['part', 'Particulares y normales (sin Flex)'], ['flex', 'Solo Flex']].map(([v, t]) => `<option value="${v}" ${RC.tipo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+   <div><label for="rcc">Fecha de entrega</label><select id="rcc">${[['hasta_hoy', 'De hoy o atrasados'], ['hoy', 'Solo de hoy'], ['todo', 'Todos, también futuros']].map(([v, t]) => `<option value="${v}" ${RC.cuando === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+  ${sinPersona ? `<div class="aviso c-nar">${sinPersona} paquete(s) no tienen ${RC.ver === 'rep' ? 'chofer en Cardinal ni alguien asignado' : 'una zona conocida'}: buscalos en <a href="#envios">Envíos</a>.</div>` : ''}
+  <div class="dos" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${gl.length ? gl.map(cardHtml).join('') : '<div class="panel"><p class="vacio">No hay nada para recordar con estos filtros.</p></div>'}</div>
+  ${RC.ver === 'rep' ? `<section class="panel" id="repsec"><h2>Repartidores y sus WhatsApp</h2><p class="note">El nombre tiene que ser como figura en la columna "chofer" de Cardinal. Si aparece de varias formas, ponelas en "otros nombres".</p>
+   <form id="repf"><div class="fila"><div><label for="rpn">Nombre (como en Cardinal)</label><input id="rpn" required list="rpl"><datalist id="rpl">${sinTel.map(n => `<option value="${h(n)}">`).join('')}</datalist></div><div><label for="rpt">WhatsApp</label><input id="rpt" inputmode="tel" placeholder="11 1234-5678"></div><div><label for="rpa">Otros nombres (separados por coma)</label><input id="rpa"></div></div><p class="err" id="rpe"></p><div class="fila"><div class="fijo"><button>Guardar repartidor</button></div><div class="fijo"><button type="button" class="sec" id="rpclr">Limpiar</button></div></div></form>
+   ${sinTel.length ? `<p class="note" style="margin-top:10px">Choferes de Cardinal sin WhatsApp cargado: ${sinTel.map(n => `<a href="#" data-reptel="${h(n)}">${h(n)}</a>`).join(', ')}.</p>` : ''}
+   ${ST.reps.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Nombre</th><th>WhatsApp</th><th>Otros nombres</th><th></th></tr></thead><tbody>${ST.reps.map(r => `<tr><td data-l="Nombre">${h(r.nombre)}</td><td data-l="WhatsApp">${h(r.tel)}</td><td data-l="Otros nombres">${h((r.alias || []).join(', '))}</td><td><button class="sec mini" data-repedit="${r.id}">Editar</button> <button class="sec mini" data-repdel="${r.id}">Borrar</button></td></tr>`).join('')}</tbody></table></div>` : ''}</section>` : ''}`;
+}
+
+/* =============== CIERRE DEL DÍA =============== */
+function vCierre() {
+  const ab = env().filter(e => !done(e)), imp = ST.ultImp, impHoy = imp && isToday(imp.ts);
+  const conf = paraConfirmar().length, sinHoy = ab.filter(sinGestionHoy).length;
+  const entregar = ab.filter(e => ENTREGA.includes(e.estado) && e.fecha && e.fecha <= today() && e.categoria !== SALIO && !DEPO.includes(e.resultado));
+  const entregarSinAviso = entregar.filter(e => !isToday(e.gestion_ts)).length;
+  const dv = { sinpedir: 0, pedido: 0, depo: 0, lista: 0, devuelto: 0 }; for (const e of env().filter(esDevol)) dv[etapa(e)]++;
+  const devHoy = env().filter(e => e.resultado === 'Rendido al vendedor' && isToday(e.actualizado)).length;
+  const entHoy = env().filter(e => done(e) && isToday(e.actualizado) && (e.estado === 'Entregado' || e.resultado === 'Entregado')).length;
+  const confHoy = env().filter(e => isToday(e.confirmado)).length, avisHoy = env().filter(e => isToday(e.gestion_ts) && e.gestion_tipo === 'reclamo').length;
+  const tkN = ST.tickets.filter(t => t.estado === 'nuevo').length;
+  const pasos = [
+    [impHoy && imp.completo, 'Importar el export de abiertos de Cardinal', impHoy ? `Hecho ${hora(imp.ts)} por ${imp.usuario}${imp.completo ? '' : '. Ojo: sin marcar "trae todos los abiertos", así no se detecta lo que se cerró.'}` : 'Todavía no se importó hoy.', '#importar'],
+    [conf === 0, 'Confirmar lo que se cerró en Cardinal', conf ? `Faltan ${conf}.` : 'No queda nada.', '#confirmar'],
+    [entregarSinAviso === 0, 'Recordar a los repartidores lo que no entregaron', entregar.length ? `${entregar.length} de hoy o atrasados siguen sin entregar; ${entregarSinAviso} sin aviso hoy.` : 'No queda nada sin entregar.', '#recordatorios'],
+    [dv.sinpedir === 0, 'Pedir los cancelados y devoluciones', `${dv.sinpedir} sin pedir, ${dv.pedido} pedidos, ${dv.depo} en el depósito, ${dv.lista} listos para devolver.`, '#devoluciones'],
+    [sinHoy === 0, 'Gestionar lo abierto', `${sinHoy} abiertos sin gestionar hoy.`, '#envios'],
+    [tkN === 0, 'Responder los reclamos nuevos', tkN ? `${tkN} sin responder.` : 'Ninguno nuevo.', '#reclamos']];
+  const hice = [impHoy ? `Importé Cardinal (${hora(imp.ts)}).` : '', confHoy ? `Confirmé ${confHoy} que se habían cerrado en Cardinal.` : '', avisHoy ? `Reclamé o recordé ${avisHoy} paquetes.` : '', entHoy ? `Se entregaron ${entHoy}.` : '', devHoy ? `Volvieron ${devHoy} a las tiendas.` : ''].filter(Boolean).join(' ');
+  const falta = [conf ? `Confirmar ${conf} que se cerraron en Cardinal` : '', entregarSinAviso ? `Seguir ${entregarSinAviso} paquetes de hoy o atrasados que no se entregaron` : '', dv.sinpedir ? `Pedir ${dv.sinpedir} cancelados o devoluciones` : '', dv.depo + dv.lista ? `Devolver ${dv.depo + dv.lista} paquetes del depósito a las tiendas` : '', tkN ? `Responder ${tkN} reclamos nuevos` : ''].filter(Boolean).join('\n');
+  const listos = pasos.filter(p => p[0]).length;
+  return `<div class="cab"><h1>Cierre del día</h1><span class="note">${listos} de ${pasos.length} pasos listos</span></div>
+  <div class="dos"><section class="panel"><h2>Antes de irte</h2><ol class="lista pasos">${pasos.map(([ok, t, d, link]) => `<li><span class="marca2 ${ok ? 'si' : 'no'}" aria-label="${ok ? 'Listo' : 'Falta'}">${ok ? '✓' : '!'}</span><a class="fila-link" href="${link}" ${link === '#envios' ? 'data-gest="sinhoy"' : ''}><span class="cuerpo"><span class="t">${t}</span><br><span class="note">${h(d)}</span></span></a></li>`).join('')}</ol></section>
+  <section class="panel"><h2>Dejar el pase de turno</h2><p class="note">Te lo armé con lo de hoy. Corregilo si hace falta: cada línea de "qué falta" queda como tarea.</p>${paseForm(hice, falta)}</section></div>`;
 }
 
 /* =============== PARTICULARES (Excel de clientes) =============== */
@@ -453,7 +637,8 @@ async function loadMovs() {
 function vMas() {
   const it = cliente() ? [['cuenta', 'Mi cuenta', 'Cambiar tu contraseña.']] : [['cuenta', 'Mi cuenta', 'Tu contraseña y los avisos en este dispositivo.'], ['importar', 'Importar Cardinal', 'Subir los CSV del día.'], ['exportar', 'Exportar', 'Descargar los envíos como CSV.'],
     ...(admin() ? [['usuarios', 'Usuarios', 'Equipo y clientes externos, roles y contraseñas.'], ['responsables', 'Responsables y zonas', 'A quién se reclama según la localidad.'], ['reglas', 'Reglas de estados', 'Qué significa cada estado de Cardinal según el tipo.']] : [])];
-  return `<h1>${cliente() ? 'Cuenta' : 'Más'}</h1><div class="panel" style="padding:4px 16px"><ul class="lista">${it.map(([k, t, d]) => `<li><a class="fila-link" href="#${k}"><span class="cuerpo"><span class="t">${t}</span><br><span class="note">${d}</span></span></a></li>`).join('')}</ul></div>`;
+  const secc = cliente() ? [] : [['recordatorios', 'Recordatorios', 'WhatsApp a repartidores y jefes de zona.'], ['devoluciones', 'Devoluciones', 'Cancelados, inversas y cambios hasta la tienda.'], ['particulares', 'Particulares', 'Excel de los clientes.'], ['equipo', 'Equipo', 'Tareas y pases de turno.'], ['movimientos', 'Movimientos', 'La auditoría: quién cambió qué.'], ['cierre', 'Cierre del día', 'Lo que falta antes de irte y el pase de turno.']];
+  return `<h1>${cliente() ? 'Cuenta' : 'Más'}</h1>${secc.length ? `<div class="panel solo-movil" style="padding:4px 16px"><ul class="lista">${secc.map(([k, t, d]) => `<li><a class="fila-link" href="#${k}">${ico(k)}<span class="cuerpo"><span class="t">${t}</span><br><span class="note">${d}</span></span></a></li>`).join('')}</ul></div>` : ''}<div class="panel" style="padding:4px 16px"><ul class="lista">${it.map(([k, t, d]) => `<li><a class="fila-link" href="#${k}"><span class="cuerpo"><span class="t">${t}</span><br><span class="note">${d}</span></span></a></li>`).join('')}</ul></div>`;
 }
 function vCuenta() {
   const perm = 'Notification' in window ? Notification.permission : 'na';
@@ -477,8 +662,13 @@ function vUsuarios() {
 }
 function vResp() {
   if (!admin()) return '<p>Solo administradores.</p>';
-  return `<h1>Responsables y zonas</h1><section class="panel"><form id="rf"><div class="fila"><div><label for="rn">Nombre</label><input id="rn" required></div><div><label for="rt">Teléfono</label><input id="rt" inputmode="tel"></div></div><label for="rz">Localidades y barrios, separados por coma</label><textarea id="rz" rows="2" placeholder="caballito, almagro, palermo"></textarea><p class="note">Si hay más de una coincidencia, gana la palabra más larga.</p><div class="fila"><div class="fijo"><button>Guardar responsable</button></div><div class="fijo"><button type="button" class="sec" id="rclr">Limpiar</button></div></div></form></section>
-  <section class="panel scroll"><table class="stack"><thead><tr><th>Nombre</th><th>Teléfono</th><th>Zonas</th><th></th></tr></thead><tbody>${ST.resp.map(r => `<tr><td>${h(r.nombre)}</td><td>${h(r.tel)}</td><td>${h((r.zonas || []).join(', '))}</td><td><button class="sec mini" data-redit="${r.id}">Editar</button> <button class="sec mini" data-rdel="${r.id}">Borrar</button></td></tr>`).join('')}</tbody></table></section>`;
+  const nodos = uniq(['Nodo 1', 'Nodo 2', ...ST.resp.map(r => r.nodo || 'Nodo 1')]);
+  return `<h1>Responsables y zonas</h1><p class="note" style="max-width:74ch">De acá sale el <b>jefe sugerido</b> de cada envío según la localidad. Si la fecha del envío es sábado, se usan las zonas de los sábados; si no hay dato para ese sábado, se usa la de lunes a viernes y se avisa.</p>
+  <section class="panel"><form id="rf"><div class="fila"><div><label for="rn">Nombre</label><input id="rn" required></div><div><label for="rt">Teléfono</label><input id="rt" inputmode="tel"></div><div><label for="rnodo">Nodo</label><input id="rnodo" list="rnl" value="Nodo 1"><datalist id="rnl">${nodos.map(n => `<option value="${h(n)}">`).join('')}</datalist></div></div>
+   <label for="rz">Localidades y barrios de lunes a viernes, separados por coma</label><textarea id="rz" rows="2" placeholder="caballito, almagro, palermo"></textarea>
+   <label for="rzs">Localidades y barrios de los sábados (si cambian)</label><textarea id="rzs" rows="2" placeholder="lanus, san fernando"></textarea>
+   <p class="note">Si hay más de una coincidencia, gana la palabra más larga.</p><div class="fila"><div class="fijo"><button>Guardar responsable</button></div><div class="fijo"><button type="button" class="sec" id="rclr">Limpiar</button></div></div></form></section>
+  ${nodos.map(n => { const rs = ST.resp.filter(r => (r.nodo || 'Nodo 1') === n); return rs.length ? `<section class="panel scroll"><h2>${h(n)}</h2><table class="stack"><thead><tr><th>Nombre</th><th>Teléfono</th><th>Lunes a viernes</th><th>Sábados</th><th></th></tr></thead><tbody>${rs.map(r => `<tr><td data-l="Nombre">${h(r.nombre)}</td><td data-l="Teléfono">${h(r.tel)}</td><td data-l="L a V">${h((r.zonas || []).join(', '))}</td><td data-l="Sábados">${(r.zonas_sabado || []).length ? h(r.zonas_sabado.join(', ')) : '<span class="note">Igual que en la semana</span>'}</td><td><button class="sec mini" data-redit="${r.id}">Editar</button> <button class="sec mini" data-rdel="${r.id}">Borrar</button></td></tr>`).join('')}</tbody></table></section>` : '' }).join('')}`;
 }
 function vReglas() {
   if (!admin()) return '<p>Solo administradores.</p>';
@@ -490,10 +680,10 @@ function vReglas() {
 }
 function vImportar() {
   return `<h1>Importar Cardinal</h1><section class="panel" style="max-width:820px"><p>Subí uno o varios CSV exportados de Cardinal. La base agrega lo nuevo, actualiza lo que ya estaba sin borrar lo que cargó el equipo, y aplica las <a href="#reglas">reglas de estados</a>.</p>
-  <ul class="note"><li>Un Entregado normal que no seguíamos no se carga.</li><li>Un Entregado de inversa, retiro o cambio queda abierto hasta que vuelve al depósito.</li><li>Lo que cambió en Cardinal figura en Movimientos como "Cardinal".</li></ul>
-  <label class="chk" style="border:0;padding-left:0"><input type="checkbox" id="icomp"><span><b>Estos archivos traen todos los estados del día.</b><br><span class="note">Lo que estaba abierto acá y no vino pasa a "${SALIO}". Si bajaste solo algunos estados, no lo marques.</span></span></label>
+  <ul class="note"><li>No hace falta exportar los Entregados: lo que desaparece del export de abiertos se detecta solo.</li><li>Un Entregado normal que no seguíamos no se carga.</li><li>Un Entregado de inversa, retiro o cambio queda abierto hasta que vuelve al depósito.</li><li>Lo que cambió en Cardinal figura en Movimientos como "Cardinal".</li></ul>
+  <label class="chk" style="border:0;padding-left:0"><input type="checkbox" id="icomp" checked><span><b>Este export trae todos los abiertos</b> (todos los estados menos Entregado; los Devueltos pueden venir o no).<br><span class="note">Lo que estaba abierto acá y no vino pasa a <a href="#confirmar">Confirmar</a>: en Cardinal ya se entregó o se devolvió. Si bajaste solo algunos estados, destildalo.</span></span></label>
   <label for="if">Archivos CSV</label><input id="if" type="file" accept=".csv,text/csv" multiple><div class="prog" style="margin-top:14px"><i id="ip" style="width:${IMP.pct}%"></i></div><p id="im" class="note">${h(IMP.msg)}</p></section>
-  ${ST.ultImp ? `<p class="note">Última importación ${hora(ST.ultImp.ts)} por ${h(ST.ultImp.usuario)}: ${ST.ultImp.nuevos} nuevos, ${ST.ultImp.actualizados} actualizados, ${ST.ultImp.cambios_estado} cambios de estado${ST.ultImp.completo ? `, ${ST.ultImp.salieron} salieron de Cardinal` : ''}.</p>` : ''}`;
+  ${ST.ultImp ? `<p class="note">Última importación ${hora(ST.ultImp.ts)} por ${h(ST.ultImp.usuario)}: ${ST.ultImp.nuevos} nuevos, ${ST.ultImp.actualizados} actualizados, ${ST.ultImp.cambios_estado} cambios de estado${ST.ultImp.completo ? `, ${ST.ultImp.salieron} pasaron a Confirmar` : ''}.</p>` : ''}`;
 }
 function vExportar() { return `<h1>Exportar</h1><section class="panel"><p>Descargá los envíos cargados (abiertos y movidos en los últimos 14 días) como CSV para Excel o Google Sheets.</p><button id="xdl">Descargar CSV</button></section>` }
 
@@ -504,21 +694,21 @@ function render() {
   if (!SES || RECOVERY) { if (!$('#lf') && !$('#pf2') && !$('#rcv')) app.innerHTML = loginView(); return }
   if (!ME) { app.innerHTML = '<main><h1>Operaciones</h1><p class="note">Cargando tus datos…</p></main>'; return }
   groups();
-  const V = staff() ? { inicio: vInicio, envios: vEnvios, reclamos: vReclamos, 'nuevo-reclamo': vNuevoReclamo, ticket: vTicket, equipo: vEquipo, devoluciones: vDevoluciones, particulares: vParticulares, movimientos: vMov, mas: vMas, cuenta: vCuenta, usuarios: vUsuarios, responsables: vResp, reglas: vReglas, importar: vImportar, exportar: vExportar }
+  const V = staff() ? { inicio: vInicio, envios: vEnvios, confirmar: vConfirmar, recordatorios: vRecordar, cierre: vCierre, reclamos: vReclamos, 'nuevo-reclamo': vNuevoReclamo, ticket: vTicket, equipo: vEquipo, devoluciones: vDevoluciones, particulares: vParticulares, movimientos: vMov, mas: vMas, cuenta: vCuenta, usuarios: vUsuarios, responsables: vResp, reglas: vReglas, importar: vImportar, exportar: vExportar }
                     : { inicio: vInicio, envios: vEnvios, reclamos: vReclamos, 'nuevo-reclamo': vNuevoReclamo, ticket: vTicket, mas: vMas, cuenta: vCuenta };
   const fn = V[VIEW] || vInicio;
   const y = scrollY, a = document.activeElement, fid = a?.id, pos = a?.selectionStart, dy = document.querySelector('.cajon>div')?.scrollTop;
   app.innerHTML = shell(fn()) + (DLG ? detail(DLG) : ''); scrollTo(0, y);
   if (dy != null && DLG) { const d = document.querySelector('.cajon>div'); if (d) d.scrollTop = dy }
-  if (fid && ['fq', 'mq', 'tq', 'bq'].includes(fid)) { const el = document.getElementById(fid); if (el) { el.focus(); try { el.setSelectionRange(pos, pos) } catch (e) {} } }
+  if (fid && ['fq', 'mq', 'tq', 'bq', 'cq'].includes(fid)) { const el = document.getElementById(fid); if (el) { el.focus(); try { el.setSelectionRange(pos, pos) } catch (e) {} } }
 }
 let PEND = false;
-function soft() { const a = document.activeElement; if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.closest('main,.cajon,.login') && !['fq', 'mq', 'tq', 'bq'].includes(a.id)) { PEND = true; return } if (FOTOS.length && (VIEW === 'ticket' || VIEW === 'nuevo-reclamo')) { PEND = true; return } render() }
-document.addEventListener('focusout', () => { if (PEND) setTimeout(() => { const a = document.activeElement; if (!(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) && !FOTOS.length) { PEND = false; render() } }, 150) });
+function soft() { const a = document.activeElement; if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.closest('main,.cajon,.login') && !['fq', 'mq', 'tq', 'bq', 'cq'].includes(a.id)) { PEND = true; return } if (FOTOS.length && (VIEW === 'ticket' || VIEW === 'nuevo-reclamo')) { PEND = true; return } if (JF.length) { PEND = true; return } render() }
+document.addEventListener('focusout', () => { if (PEND) setTimeout(() => { const a = document.activeElement; if (!(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) && !FOTOS.length && !JF.length) { PEND = false; render() } }, 150) });
 function irA(link) { if (!link) return; if (location.hash === link) route(true); else location.hash = link }
 function route(nav) {
   const [v, p] = (location.hash.slice(1) || 'inicio').split('/'); const prev = VIEW; VIEW = v; PARAM = p ? decodeURIComponent(p) : ''; DLG = null; if (nav) NOTIFS = false;
-  if (v !== prev) { SEL.clear(); window.scrollTo(0, 0) }
+  if (v !== prev) { SEL.clear(); JM = null; JF = []; JN = ''; window.scrollTo(0, 0) }
   if (v === 'ticket') { TKDATA = null; openTicket(PARAM) }
   if (v === 'nuevo-reclamo' || v === 'ticket') FOTOS = [];
   if (v === 'movimientos') loadMovs();
@@ -545,7 +735,7 @@ async function importFiles(files) {
   for (let i = 0; i < rows.length; i += 300) { const { error: e2 } = await sb.rpc('importar_lote', { p_imp: imp, p_filas: rows.slice(i, i + 300) }); if (e2) { setImp(IMP.pct, 'Error: ' + errMsg(e2) + '. Podés volver a importar: no duplica.'); return } setImp(Math.round(5 + 90 * Math.min(rows.length, i + 300) / rows.length), `Guardando ${Math.min(rows.length, i + 300)} de ${rows.length}…`) }
   const { data: fin, error: e3 } = await sb.rpc('finalizar_importacion', { p_imp: imp }); if (e3) { setImp(95, 'Error al terminar: ' + errMsg(e3)); return }
   await loadAll();
-  setImp(100, `Listo: ${fin.nuevos} nuevos y ${fin.actualizados} actualizados (${fin.cambios_estado} cambiaron de estado en Cardinal). ${fin.ignorados} cerrados que no seguíamos no se cargaron.${fin.unificados ? ` ${fin.unificados} se unieron con fichas anteriores.` : ''}${fin.completo ? ` ${fin.salieron} abiertos no vinieron y quedaron en "${SALIO}".` : ''}${total - rows.length ? ` ${total - rows.length} filas repetidas entre archivos se unificaron.` : ''}`);
+  setImp(100, `Listo: ${fin.nuevos} nuevos y ${fin.actualizados} actualizados (${fin.cambios_estado} cambiaron de estado en Cardinal). ${fin.ignorados} cerrados que no seguíamos no se cargaron.${fin.unificados ? ` ${fin.unificados} se unieron con fichas anteriores.` : ''}${fin.completo ? ` ${fin.salieron} abiertos no vinieron: pasaron a Confirmar.` : ''}${total - rows.length ? ` ${total - rows.length} filas repetidas entre archivos se unificaron.` : ''}`);
   render();
 }
 
@@ -575,7 +765,10 @@ document.addEventListener('submit', async ev => {
   if (id === 'uf') { lock(); const b = { accion: 'crear', nombre: val('un'), usuario: val('uu'), email: val('um'), rol: val('ur'), password: $('#up').value, tel: val('utel'), cliente_nombre: val('ucl') };
     const { data, error } = await sb.functions.invoke('admin-usuarios', { body: b }); const err = error ? (await error.context?.json?.().catch(() => null))?.error || errMsg(error) : data?.error;
     if (err) { $('#ue').textContent = err; unlock(); return } BOX = { usuario: b.usuario.toLowerCase().replace(/\s+/g, ''), nombre: b.nombre, tel: b.tel, pw: b.password, tipo: 'alta' }; ev.target.reset(); unlock(); render(); scrollTo(0, 0); return }
-  if (id === 'rf') { lock(); const body = { nombre: val('rn'), tel: val('rt'), zonas: val('rz').split(/[,;\n]+/).map(norm).filter(Boolean) }; const rid = ev.target.dataset.id;
+  if (id === 'repf') { lock(); const body = { nombre: val('rpn').replace(/\s+/g, ' '), tel: val('rpt'), alias: val('rpa').split(/[,;\n]+/).map(x => x.trim()).filter(Boolean) }; const rid = ev.target.dataset.id;
+    const { error } = rid ? await sb.from('repartidores').update(body).eq('id', rid) : await sb.from('repartidores').upsert(body, { onConflict: 'nombre' });
+    if (error) { $('#rpe').textContent = errMsg(error); unlock(); return } const { data } = await sb.from('repartidores').select('*').order('nombre'); ST.reps = data || []; toast('Repartidor guardado.'); render(); return }
+  if (id === 'rf') { lock(); const body = { nombre: val('rn'), tel: val('rt'), nodo: val('rnodo') || 'Nodo 1', zonas: val('rz').split(/[,;\n]+/).map(norm).filter(Boolean), zonas_sabado: val('rzs').split(/[,;\n]+/).map(norm).filter(Boolean) }; const rid = ev.target.dataset.id;
     const { error } = rid ? await sb.from('responsables').update(body).eq('id', rid) : await sb.from('responsables').insert(body); if (error) toast(errMsg(error), 1); else toast('Responsable guardado.'); ev.target.reset(); delete ev.target.dataset.id; unlock(); return }
   if (id === 'gf') { lock(); const body = { estado: val('ge1'), tipo: val('ge2') || '*', categoria: val('ge3'), abierto: val('ge4') === '1', accion: val('ge5') };
     const { error } = await sb.from('reglas').upsert(body, { onConflict: 'estado,tipo' }); if (error) { $('#gerr').textContent = errMsg(error); unlock(); return } const { data } = await sb.from('reglas').select('*').order('estado'); ST.reglas = data || []; unlock(); toast('Regla guardada. Tocá "Aplicar las reglas" para recalcular lo cargado.'); render(); return }
@@ -584,7 +777,7 @@ document.addEventListener('click', async ev => {
   if (ev.target.id === 'cajon') { DLG = null; render(); return }
   if (ev.target.classList?.contains('visor')) { ev.target.remove(); return }
   if (NOTIFS && !ev.target.closest('.notifs,#bell')) { NOTIFS = false; render() }
-  const t = ev.target.closest('[data-notif],[data-pw],[data-lmode],[data-res],[data-open],[data-copy],[data-cat],[data-resp],[data-gest],[data-toggle],[data-redit],[data-rdel],[data-gedit],[data-gdel],[data-hecha],[data-reabrir],[data-tk],[data-ver],[data-etapa],[data-reclamar],button,a'); if (!t) return;
+  const t = ev.target.closest('[data-notif],[data-pw],[data-lmode],[data-res],[data-open],[data-copy],[data-cat],[data-resp],[data-gest],[data-toggle],[data-redit],[data-rdel],[data-gedit],[data-gdel],[data-hecha],[data-reabrir],[data-tk],[data-ver],[data-reclamar],[data-jm],[data-lotiene],[data-avisar],[data-rc],[data-reptel],[data-repedit],[data-repdel],button,a'); if (!t) return;
   if (t.id === 'out') { await sb.auth.signOut(); return }
   if (t.id === 'bell') { NOTIFS = !NOTIFS; render(); return }
   if (t.dataset.notif) { const n = ST.notifs.find(x => String(x.id) === t.dataset.notif); NOTIFS = false; if (n && !n.leida) marcarLeidas([n.id]); return }
@@ -595,19 +788,34 @@ document.addEventListener('click', async ev => {
   if (t.dataset.open) { ev.preventDefault(); openDetail(t.dataset.open); return }
   if (t.id === 'dx') { DLG = null; render(); return }
   if (t.dataset.ver) { const v = document.createElement('div'); v.className = 'visor'; v.innerHTML = `<img src="${h(t.dataset.ver)}" alt="Foto ampliada">`; document.body.appendChild(v); return }
+  if (t.dataset.avisar) { const ids = t.dataset.avisar.split(',').filter(Boolean); sb.rpc('avisar_envios', { p_ids: ids, p_quien: t.dataset.quien, p_canal: 'WhatsApp', p_texto: t.dataset.atxt || 'Consulta' }).then(async ({ error }) => { if (error) toast(errMsg(error), 1); else { await refrescar(ids); toast(`Anotado en ${ids.length} envío(s): se le avisó a ${t.dataset.quien}.`); render() } }) }
   if (t.dataset.copy !== undefined) { ev.preventDefault(); try { await navigator.clipboard.writeText(t.dataset.copy); t.textContent = 'Copiado' } catch (e) { t.textContent = 'No se pudo copiar' } return }
   if (t.dataset.cat) F = { q: '', resp: '', origen: '', cat: t.dataset.cat, alerta: false, gest: '' };
   if (t.dataset.resp) F = { q: '', resp: t.dataset.resp, origen: '', cat: '__abiertos', alerta: false, gest: '' };
   if (t.dataset.gest) F = { q: '', resp: '', origen: '', cat: '__abiertos', alerta: false, gest: t.dataset.gest };
   if (t.id === 'fqx') { ev.preventDefault(); F.q = ''; render(); return }
   if (t.dataset.tk) { TK.estado = t.dataset.tk; render(); return }
-  if (t.dataset.res) { DRES = DRES === t.dataset.res ? '' : t.dataset.res; for (const b of document.querySelectorAll('#chips button')) b.classList.toggle('on', b.dataset.res === DRES); return }
-  if (t.id === 'gsave') { const e = ST.envios.get(DLG); const a = val('ga'), txt = val('gn'); if (!DRES && !txt && a === (e.asignado || '')) { $('#ge').textContent = 'Elegí qué pasó, escribí una nota o cambiá quién lo tiene.'; return }
-    t.disabled = true; t.textContent = 'Guardando…'; const { error } = await sb.rpc('registrar_gestion', { p_envio: DLG, p_resultado: DRES, p_canal: val('gc'), p_quien: val('gq'), p_texto: txt, p_asignado: a === (e.asignado || '') ? null : a });
-    if (error) { t.disabled = false; t.textContent = 'Guardar gestión'; $('#ge').textContent = 'No se pudo guardar: ' + errMsg(error); return } toast('Gestión guardada.'); document.activeElement?.blur(); PEND = false; openDetail(DLG, true); return }
+  if (t.dataset.res) { DRES = DRES === t.dataset.res ? '' : t.dataset.res; for (const b of document.querySelectorAll('#chips button')) b.classList.toggle('on', b.dataset.res === DRES); const m = $('#gmot'), e = ST.envios.get(DLG); if (m) m.hidden = !(PIDE.includes(DRES) && DRES !== (e?.resultado || '')); return }
+  if (t.dataset.lotiene) { const a = $('#ga'); if (a) { a.value = t.dataset.lotiene; $('#gn')?.focus(); toast('Escribí cómo lo confirmaste y tocá "Guardar gestión".') } return }
+  if (t.dataset.jm) { const opts = VIEW === 'devoluciones' ? DEVMOT : MOT; JM = opts.find(x => x[0] === t.dataset.jm) || null; JN = $('#jn')?.value || JN;
+    if (JM && JM[0] === 'Entregado' && !JN.trim()) JN = 'No vino en el export de abiertos de Cardinal: allá figura entregado.'; render(); return }
+  if (t.id === 'jgo') { const ids = [...SEL]; if (!ids.length || !JM) return; const nota = val('jn'); if (!nota && !JF.length) { $('#jerr').textContent = 'Escribí por qué o subí una foto.'; return }
+    t.disabled = true; t.textContent = 'Guardando…';
+    try { const fotos = JF.length ? await subirEvid(JF) : []; const { data, error } = await sb.rpc('confirmar_envios', { p_ids: ids, p_motivo: JM[0], p_resultado: JM[1], p_nota: nota, p_fotos: fotos }); if (error) throw error;
+      toast(`${data} envío(s): ${JM[0]}. Quedó en la auditoría.`); SEL.clear(); JM = null; JF = []; JN = ''; await refrescar(ids); render() }
+    catch (e) { const er = $('#jerr'); if (er) er.textContent = 'No se pudo guardar: ' + errMsg(e); t.disabled = false; t.textContent = 'Confirmar' } return }
+  if (t.dataset.rc) { RC.ver = t.dataset.rc; render(); return }
+  if (t.dataset.reptel) { ev.preventDefault(); RC.ver = 'rep'; if (VIEW !== 'recordatorios') { location.hash = 'recordatorios'; await new Promise(r => setTimeout(r, 50)) } else render(); const n = $('#rpn'); if (n) { const r = repDe(t.dataset.reptel); n.value = r?.nombre || t.dataset.reptel; $('#rpt').value = r?.tel || ''; $('#rpa').value = (r?.alias || []).join(', '); if (r) $('#repf').dataset.id = r.id; $('#repsec').scrollIntoView({ block: 'start' }); $('#rpt').focus() } return }
+  if (t.dataset.repedit) { const r = ST.reps.find(x => String(x.id) === t.dataset.repedit); $('#rpn').value = r.nombre; $('#rpt').value = r.tel || ''; $('#rpa').value = (r.alias || []).join(', '); $('#repf').dataset.id = r.id; $('#repsec').scrollIntoView({ block: 'start' }); return }
+  if (t.dataset.repdel) { if (t.textContent !== '¿Seguro?') { t.textContent = '¿Seguro?'; return } const { error } = await sb.from('repartidores').delete().eq('id', t.dataset.repdel); if (error) toast(errMsg(error), 1); const { data } = await sb.from('repartidores').select('*').order('nombre'); ST.reps = data || []; render(); return }
+  if (t.id === 'rpclr') { $('#repf').reset(); delete $('#repf').dataset.id; return }
+  if (t.id === 'gsave') { const e = ST.envios.get(DLG); const a = val('ga'), txt = val('gn'); if (!DRES && !txt && !JF.length && a === (e.asignado || '')) { $('#ge').textContent = 'Elegí qué pasó, escribí una nota o cambiá quién lo tiene.'; return }
+    if (PIDE.includes(DRES) && DRES !== (e.resultado || '') && !txt && !JF.length) { $('#ge').textContent = `Para marcarlo como "${DRES}" escribí por qué o subí una foto.`; return }
+    t.disabled = true; t.textContent = 'Guardando…'; let fotos = [];
+    try { if (JF.length) fotos = await subirEvid(JF) } catch (er) { t.disabled = false; t.textContent = 'Guardar gestión'; $('#ge').textContent = 'No se pudieron subir las fotos: ' + errMsg(er); return }
+    const { error } = await sb.rpc('registrar_gestion', { p_envio: DLG, p_resultado: DRES, p_canal: val('gc'), p_quien: val('gq'), p_texto: txt, p_asignado: a === (e.asignado || '') ? null : a, p_fotos: fotos });
+    if (error) { t.disabled = false; t.textContent = 'Guardar gestión'; $('#ge').textContent = 'No se pudo guardar: ' + errMsg(error); return } JF = []; toast('Gestión guardada.'); document.activeElement?.blur(); PEND = false; openDetail(DLG, true); return }
   if (t.dataset.hecha || t.dataset.reabrir) { t.disabled = true; const { error } = await sb.from('tareas').update({ hecha: t.dataset.hecha ? new Date().toISOString() : null }).eq('id', t.dataset.hecha || t.dataset.reabrir); if (error) toast(errMsg(error), 1); return }
-  if (t.dataset.etapa) { const ids = [...SEL]; if (!ids.length) return; t.disabled = true; const { error } = await sb.rpc('cerrar_envios', { p_ids: ids, p_resultado: t.dataset.etapa }); if (error) toast(errMsg(error), 1); else toast(`${ids.length} paquete(s): ${t.dataset.etapa}.`); SEL.clear(); render(); return }
-  if (t.id === 'cerrarSalio') { t.disabled = true; const { error } = await sb.rpc('cerrar_envios', { p_ids: filtered().map(e => e.id), p_resultado: 'Cerrado OK' }); if (error) toast(errMsg(error), 1); return }
   if (t.id === 'tsave') { t.disabled = true; const tk = TKDATA.t; const ref = val('tenv'); const envio = ref ? (ST.envios.get(ref) || env().find(e => e.ext === ref)) : null; if (ref && !envio) { $('#tge').textContent = 'No encuentro ese envío.'; t.disabled = false; return }
     const { error } = await sb.from('tickets').update({ estado: val('te'), asignado: val('ta') || null, prioridad: val('tp'), envio_id: envio?.id || null }).eq('id', tk.id); if (error) { $('#tge').textContent = errMsg(error); t.disabled = false; return } toast('Cambios guardados.'); openTicket(PARAM, true); return }
   if (t.id === 'mgo') { M.q = val('mq'); loadMovs(); return }
@@ -625,7 +833,7 @@ document.addEventListener('click', async ev => {
   if (t.id === 'npok') { const pw = $('#np').value; if (pw.length < 6) { $('#npe').textContent = 'Mínimo 6 caracteres.'; return } const u = ST.perfiles.find(x => x.id === PWFORM); t.disabled = true; if (await adminCall({ accion: 'cambiar_password', id: u.id, password: pw })) { BOX = { usuario: u.usuario, nombre: u.nombre || u.usuario, tel: u.tel || '', pw, tipo: 'reset' }; PWFORM = null; render(); scrollTo(0, 0) } else t.disabled = false; return }
   if (t.id === 'cclose') { ev.preventDefault(); BOX = null; render(); return }
   if (t.dataset.toggle) { const u = ST.perfiles.find(x => x.id === t.dataset.toggle); t.disabled = true; await adminCall({ accion: 'activar', id: u.id, activo: !u.activo }); return }
-  if (t.dataset.redit) { const r = ST.resp.find(x => String(x.id) === t.dataset.redit); $('#rn').value = r.nombre; $('#rt').value = r.tel || ''; $('#rz').value = (r.zonas || []).join(', '); $('#rf').dataset.id = r.id; scrollTo(0, 0); return }
+  if (t.dataset.redit) { const r = ST.resp.find(x => String(x.id) === t.dataset.redit); $('#rn').value = r.nombre; $('#rt').value = r.tel || ''; $('#rz').value = (r.zonas || []).join(', '); $('#rzs').value = (r.zonas_sabado || []).join(', '); $('#rnodo').value = r.nodo || 'Nodo 1'; $('#rf').dataset.id = r.id; scrollTo(0, 0); return }
   if (t.id === 'rclr') { $('#rf').reset(); delete $('#rf').dataset.id; return }
   if (t.dataset.rdel) { if (t.textContent !== '¿Seguro?') { t.textContent = '¿Seguro?'; return } const { error } = await sb.from('responsables').delete().eq('id', t.dataset.rdel); if (error) toast(errMsg(error), 1); return }
   if (t.dataset.gedit) { const r = ST.reglas.find(x => String(x.id) === t.dataset.gedit); $('#ge1').value = r.estado; $('#ge2').value = r.tipo; $('#ge3').value = r.categoria; $('#ge4').value = r.abierto ? '1' : '0'; $('#ge5').value = r.accion || ''; scrollTo(0, 0); return }
@@ -634,13 +842,17 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('change', async ev => {
   const t = ev.target;
-  if (t.id === 'fr') { F.resp = t.value; render() } if (t.id === 'fo') { F.origen = t.value; render() } if (t.id === 'fc') { F.cat = t.value; render() } if (t.id === 'fa') { F.alerta = t.checked; render() } if (t.id === 'fg') { F.gest = t.value; render() }
+  if (t.id === 'fr') { F.resp = t.value; render() } if (t.id === 'fn') { F.nodo = t.value; render() } if (t.id === 'ff') { F.foto = t.value; render() }
+  if (t.id === 'cr') { CF.resp = t.value; SEL.clear(); render() } if (t.id === 'cd') { CF.dias = t.value; SEL.clear(); render() } if (t.id === 'cfo') { CF.foto = t.value; SEL.clear(); render() } if (t.id === 'ccl') { CF.cli = t.value; SEL.clear(); render() }
+  if (t.id === 'csall') { const sel = [...document.querySelectorAll('[data-sel]')].map(x => x.dataset.sel); for (const id of sel) t.checked ? SEL.add(id) : SEL.delete(id); JN = $('#jn')?.value ?? JN; render() }
+  if (t.id === 'rct') { RC.tipo = t.value; render() } if (t.id === 'rcc') { RC.cuando = t.value; render() }
+  if ((t.id === 'jfo' || t.id === 'gfo') && t.files.length) { JF = JF.concat([...t.files]).slice(0, 6); const box = $(t.id === 'jfo' ? '#jprev' : '#gprev'); if (box) box.innerHTML = JF.map(f => `<img src="${URL.createObjectURL(f)}" alt="">`).join(''); t.value = '' } if (t.id === 'fo') { F.origen = t.value; render() } if (t.id === 'fc') { F.cat = t.value; render() } if (t.id === 'fa') { F.alerta = t.checked; render() } if (t.id === 'fg') { F.gest = t.value; render() }
   if (t.id === 'mp') { M.per = t.value; loadMovs() } if (t.id === 'mu') { M.por = t.value; loadMovs() } if (t.id === 'mt2') { M.tipo = t.value; loadMovs() }
   if (t.id === 'tt') { TK.tipo = t.value; render() } if (t.id === 'tmio') { TK.mio = t.checked; render() }
   if (t.id === 'dvc') { DEV.cliente = t.value; SEL.clear(); render() }
   if (t.id === 'pcli') { PART.cliente = t.value; SEL.clear(); render() } if (t.id === 'pver') { PART.ver = t.value; SEL.clear(); render() }
   if (t.id === 'psall') { const l = env().filter(e => (e.origen || []).includes('excel') && (!PART.cliente || e.cliente === PART.cliente) && (PART.ver === 'todos' || (PART.ver === 'falta' ? !e.cerrado_cardinal : !!e.cerrado_cardinal))); for (const e of l) t.checked ? SEL.add(e.id) : SEL.delete(e.id); render() }
-  if (t.dataset.sel) { t.checked ? SEL.add(t.dataset.sel) : SEL.delete(t.dataset.sel); render() }
+  if (t.dataset.sel) { t.checked ? SEL.add(t.dataset.sel) : SEL.delete(t.dataset.sel); JN = $('#jn')?.value ?? JN; render() }
   if (t.dataset.map != null && XL) { XL.map[t.dataset.map] = t.value === '' ? '' : Number(t.value); render() }
   if (t.id === 'ur') { const w = $('#ucw'); if (w) w.hidden = t.value !== 'cliente' }
   if (t.id === 'xfile' && t.files.length) { const cli = val('xcli'); if (!cli) { $('#xe').textContent = 'Primero escribí de qué cliente es el Excel.'; t.value = ''; return } leerExcel(t.files[0], cli); t.value = '' }
@@ -651,6 +863,8 @@ let qt; document.addEventListener('input', ev => {
   const id = ev.target.id;
   if (id === 'fq') { clearTimeout(qt); qt = setTimeout(() => { F.q = ev.target.value; render() }, 250) }
   if (id === 'tq') { clearTimeout(qt); qt = setTimeout(() => { TK.q = ev.target.value; render() }, 250) }
+  if (id === 'cq') { clearTimeout(qt); qt = setTimeout(() => { CF.q = ev.target.value; render() }, 250) }
+  if (id === 'jn') JN = ev.target.value;
   if (id === 'ct' && BOX) { const l = wa(ev.target.value, pwMsg(BOX)); const a = $('#cwa'); if (a) { a.href = l || '#'; a.style.opacity = l ? 1 : .5 } }
 });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { if (document.querySelector('.visor')) document.querySelector('.visor').remove(); else if (NOTIFS) { NOTIFS = false; render() } else if (DLG) { DLG = null; render() } } if (ev.key === 'Enter' && ev.target.id === 'mq') { M.q = ev.target.value; loadMovs() } });

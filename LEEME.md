@@ -1,21 +1,28 @@
-# Operaciones · versión 2 (servidor propio)
+# Operaciones · versión 3 (servidor propio)
+
+> **¿Cómo se usa día a día?** Está en `MANUAL.md`, pensado para todo el equipo. Este archivo es para instalar y actualizar.
 
 Sistema de operaciones del equipo: seguimiento de envíos, reclamos con fotos, pases de turno, tareas, notificaciones, particulares (Excel de clientes), devoluciones y una auditoría que nadie puede tocar. Corre **fuera de Claude** y es gratis (Supabase + GitHub Pages). La app de Claude sigue siendo la oficial hasta que migren.
 
-## Qué trae la versión 2
+## Qué trae
 
 | Sección | Para qué sirve |
 |---|---|
 | **Mi turno** | La "tira del día" con cuánto se gestionó, qué hay para reclamar hoy, tus tareas, los reclamos nuevos y el último pase de turno que te dejaron. |
-| **Envíos** | Seguimiento de cada envío con "¿Qué pasó?", historial y quién lo tiene. |
+| **Envíos** | Seguimiento de cada envío con "¿Qué pasó?", historial y **quién lo tiene**: lo confirmado por el equipo, el chofer de Cardinal o, si no hay, el **jefe de zona sugerido** por la localidad (con su Nodo y los cambios de los sábados). |
+| **Confirmar** | Lo que estaba abierto y **no vino en el export de abiertos** de Cardinal (allá ya se entregó o se devolvió). Se confirma uno por uno o en lote, con un porqué y, si hay, una foto. Te lo recuerda todos los días y avisa al admin a los 3 días. |
+| **Recordatorios** | Un solo WhatsApp por repartidor con lo que no entregó, o por jefe de zona con todo lo de su zona. Queda anotado en cada envío. |
+| **Cierre del día** | Lo que falta antes de irte y el pase de turno armado solo. |
 | **Reclamos** | Tickets con fotos. Los cargan ustedes (lo que llega por WhatsApp) y los **clientes externos** desde su usuario. Estados: Nuevo, En curso, Esperando respuesta, Resuelto, Cerrado. Notas internas que el cliente no ve. |
 | **Equipo** | **Pase de turno** ("Adri, me faltó esto; yo hice esto") que guarda una foto de los números del momento, y **tareas** con responsable y fecha. Cada línea de "qué falta" puede quedar como tarea. |
-| **Devoluciones** | Cancelados, inversas, retiros y cambios por etapa: en la calle, en el depósito, listas para devolver, devueltas. Se mueven de a muchas. |
+| **Devoluciones** | Cancelados, inversas, retiros y cambios por etapa: sin pedir, pedidos, en el depósito, listas para devolver, devueltas. Cada paso pide un porqué o una foto. |
 | **Particulares** | Cargás el Excel de cada cliente (plantilla fija o cualquier formato con mapeo que se recuerda por cliente). Reconoce lo que ya está en Cardinal y te deja marcar qué ya cerraste en Cardinal. |
 | **Movimientos** | Auditoría: qué cambió, de qué a qué, quién y cuándo. **No se puede editar ni borrar**, tampoco siendo admin. |
 | **Notificaciones** | Campanita con todo lo que te toca (reclamo nuevo, te asignaron, te dejaron tarea o pase, respuesta de un cliente) + resumen del día al entrar. Avisos del sistema en el celular/compu si los activás. |
 
-**Lo que no se puede cambiar una vez hecho:** lo que se escribió al abrir un reclamo, los mensajes, los pases de turno, las tareas (solo se marcan hechas o se reabren) y la auditoría. Para corregir, se agrega algo nuevo.
+**Lo que no se puede cambiar una vez hecho:** lo que se escribió al abrir un reclamo, los mensajes, los pases de turno, las tareas (solo se marcan hechas o se reabren), las **justificaciones** y la auditoría. Para corregir, se agrega algo nuevo.
+
+**Nada se cierra sin un porqué:** marcar un envío como Entregado, Devuelto a la tienda, En el depósito, Cerrado OK o Perdido pide una nota o una foto. La base lo exige, no solo la pantalla.
 
 **Roles:** Admin (todo), Operador (todo menos usuarios, zonas y reglas) y **Cliente externo** (solo ve los envíos de su empresa y sus reclamos).
 
@@ -119,18 +126,30 @@ git push
 
 ---
 
-## Uso diario
+## Actualizar a la versión 3
 
-1. **Exportá de Cardinal los envíos del día**, con todos los estados, **incluido Entregado del día** (filtrá por fecha para no bajar el histórico).
-2. En la app, andá a **Más → Importar**, marcá **"Estos CSV traen TODOS los estados del día"** y subí los archivos (podés elegir varios juntos).
-3. La base hace todo sola:
-   - **Entregado normal** que ya seguíamos → se cierra. Si no lo seguíamos, no se carga.
-   - **Entregado de una Inversa, Retiro o Cambio** → **queda abierto** ("Inversa retirada: falta ingresar"). Se cierra cuando alguien marca **"Ingresó a depo"** o **"Rendido al vendedor"**.
-   - **Reprogramado, En Reparto, API, Primera Visita, Cancelado, Devolución**, etc. → quedan abiertos, cada uno en su situación y con qué hacer.
-   - Lo que estaba abierto y **no vino** en el export → **"Salió de Cardinal: verificar"**.
-   - **Un estado nuevo** que no conocemos → "Estado nuevo: revisar", y el Panel le avisa al admin para que le agregue una regla.
-   - Un campo vacío en el CSV **no borra** lo que ya había. Las fichas cargadas por foto de etiqueta se **unen** con la de Cardinal.
-4. Si dos personas intentan importar a la vez, la segunda tiene que esperar.
+Si ya tenías la versión 2 andando, son tres pasos:
+
+1. **Base de datos:** SQL Editor → New query → pegá **todo** `supabase/schema.sql` → **Run**. Tiene que decir *Success*. No borra nada.
+2. **Jefes de zona:** pegá `supabase/responsables.sql` → **Run**. Agrega las zonas de los sábados que estaban en la planilla.
+3. **La web:** subí los cambios a GitHub (comandos en "Subir a GitHub"). En un par de minutos se actualiza sola. Si en el celular ves la versión vieja, cerrá la app y abrila de nuevo.
+
+## Uso diario (resumen)
+
+1. En Cardinal, exportá **todos los estados menos Entregado** (los abiertos). Los Devueltos podés sumarlos: son pocos y se cierran solos.
+2. En la app: **Más → Importar Cardinal**, dejá tildado **"Este export trae todos los abiertos"** y subí los archivos.
+3. Andá a **Confirmar** y trabajá lo que no vino.
+4. **Recordatorios** para los repartidores y los jefes de zona, **Devoluciones** para los cancelados.
+5. **Cierre del día** y dejá el pase.
+
+Lo que hace la base sola al importar:
+
+- **Entregado normal** que no seguíamos → no se carga.
+- **Entregado de una Inversa, Retiro o Cambio** → queda abierto hasta que vuelve al depósito y a la tienda.
+- Lo que estaba abierto acá y **no vino** → pasa a **Confirmar** ("Se cerró en Cardinal: confirmar"). Si en otro export vuelve a aparecer, sale solo de Confirmar.
+- **Un estado nuevo** → "Estado nuevo: revisar", para agregarle una regla.
+- Un campo vacío en el CSV **no borra** lo que ya había.
+- Si dos personas importan a la vez, la segunda espera.
 
 ### Reglas de estados (Más → Reglas, solo admin)
 
@@ -153,22 +172,27 @@ Para cada **estado de Cardinal + tipo de envío** definís la situación, si sig
 
 - **Avisos con la app cerrada (push) y mail diario:** hoy las notificaciones llegan a la campanita, y como aviso del sistema mientras la app está abierta o en segundo plano. Para que lleguen con la app cerrada y por mail hace falta sumar dos servicios gratuitos (claves de push y una cuenta de mail como Resend). Lo armamos cuando la base esté andando.
 - **Lectura automática de fotos de etiquetas** fuera de Claude.
+- **Nodo 2 y sábados completos:** cargar los jefes del Nodo 2 y el resto de las zonas de los sábados (Más → Responsables y zonas), cuando estén los datos.
 
 ## Probado
 
-Todo se probó de punta a punta en un servidor de prueba con los CSV reales del 02/12 y tres usuarios (admin, operador y un cliente externo):
+La versión 3 se probó de punta a punta en un servidor de prueba con los CSV reales de diciembre:
 
-- importación completa
-- alta de un cliente externo
-- pase de turno con tareas
-- reclamo del cliente con foto
-- asignación, nota interna y respuesta
-- tarea hecha
-- Excel de un cliente con mapeo automático
-- cerrado en Cardinal
-- devoluciones
-- auditoría
+- dos importaciones seguidas: 15 envíos que no vinieron en la segunda pasaron a Confirmar
+- confirmar en lote con nota y con foto
+- el error cuando no hay ni nota ni foto, en Confirmar y en la ficha del envío
+- la foto de la justificación en la ficha
+- jefe sugerido en la lista y en la ficha, filtro por jefe con el WhatsApp a todo junto
+- devoluciones por etapa
+- recordatorios a repartidores con su WhatsApp
+- cierre del día con el pase armado
+- cambio de Nodo de un jefe de zona
+- vista de celular
 
-También se probaron los permisos: el cliente ve solo los envíos de su empresa y no ve las notas internas; nadie puede editar ni borrar mensajes, pases ni auditoría.
+También se probaron los permisos:
+
+- nadie puede tocar la tabla de envíos directo: todo pasa por las funciones que registran quién y por qué
+- las justificaciones no se editan ni se borran
+- un cliente externo no ve las justificaciones ni puede subir fotos a esa carpeta
 
 La función `admin-usuarios` se revisó, pero solo se puede probar de verdad una vez subida a Supabase.

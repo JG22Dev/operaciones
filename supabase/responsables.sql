@@ -1,4 +1,5 @@
--- Responsables de zona (copiados de la app actual). Pegalo en SQL Editor → Run, después de schema.sql.
+-- Responsables (jefes) de zona. Pegalo en SQL Editor → Run, después de schema.sql.
+-- Todos quedan en "Nodo 1". Los del Nodo 2 y las zonas de los sábados se completan desde la app: Más → Responsables y zonas.
 insert into public.responsables(nombre, tel, zonas) values
  ('FELIX', '11 5720-6237', array['caballito', 'almagro', 'villa crespo', 'palermo', 'recoleta']),
  ('FRANK', '11 2369-9156', array['flores', 'liniers', 'floresta', 'gral. mitre', 'mataderos', 'lugano', 'velez', 'devoto', 'villa luro', 'versalles', 'monte castro', 'villa del parque', 'santa rita', 'soldati', 'parque avellaneda']),
@@ -26,3 +27,10 @@ insert into public.responsables(nombre, tel, zonas) values
  ('ADRIAN', '11 6141-0586', array['la matanza', 'ramos mejia', 'lomas del mirador', 'san justo', 'tablada']),
  ('RUBEN', '11 6134-6509', array['isidro casanova', 'virrey del pino', 'laferrere', 'gonzalez catan'])
 on conflict (nombre) do update set tel = excluded.tel, zonas = excluded.zonas;
+
+
+-- zonas de los sábados que figuran en la planilla de contactos (completar el resto desde la app)
+update public.responsables set zonas_sabado = array['lomas de zamora','avellaneda','almirante brown','san vicente'] where nombre = 'NESTOR' and zonas_sabado = '{}';
+update public.responsables set zonas_sabado = array['lanus','san fernando','san martin','ezeiza','canuelas'] where nombre = 'FELIX' and zonas_sabado = '{}';
+update public.responsables set zonas_sabado = array['berazategui'] where nombre = 'FAVIO' and zonas_sabado = '{}';
+update public.responsables set zonas_sabado = array['la plata'] where nombre = 'HELEN / ALEXANDER' and zonas_sabado = '{}';

@@ -182,3 +182,27 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 .notifs li.nueva .t::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--precintoF);margin-right:7px;vertical-align:middle}
 .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:50;background:var(--asfalto);color:#fff;padding:12px 18px;border-radius:var(--r1);font-weight:600;max-width:calc(100vw - 24px)}
 .toast.mal{background:var(--alerta)}
+
+/* ---------- v3: quién lo tiene, confirmar, recordatorios, cierre ---------- */
+.quienl{display:block;margin-top:4px}
+.quien{display:inline-block;font-size:13px;line-height:1.35;padding:2px 9px;border-radius:var(--r1);margin-right:6px}
+.quien b{font-weight:700}
+.quien.ok{color:var(--hecho);background:color-mix(in srgb,var(--hecho) 11%,transparent)}
+.quien.car{color:var(--cobalto);background:color-mix(in srgb,var(--cobalto) 11%,transparent)}
+.quien.sug{color:var(--precinto);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--precinto) 55%,transparent);background-image:repeating-linear-gradient(135deg,color-mix(in srgb,var(--precinto) 7%,transparent) 0 6px,transparent 6px 12px)}
+.quien.nadie{color:var(--gris);box-shadow:inset 0 0 0 1.5px var(--linea)}
+.just{position:sticky;top:76px}
+.conf{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+@media(max-width:980px){.just{position:static}}
+.tira .cierreb{position:absolute;top:20px;right:20px;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:var(--r1);background:#fff;color:var(--asfalto);font-weight:700;text-decoration:none}
+.tira .cierreb svg{width:18px;height:18px}
+.tira .cierreb:hover{background:#FFB07A}
+@media(max-width:700px){.tira .cierreb{position:static;margin:0 0 14px}}
+.pasos .marca2{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;flex:none;font-size:15px}
+.pasos .marca2.si{background:var(--hecho);color:#fff}.pasos .marca2.no{background:color-mix(in srgb,var(--precintoF) 18%,transparent);color:var(--precinto);box-shadow:inset 0 0 0 2px var(--precintoF)}
+ul.mini{margin:0 0 8px;padding-left:18px;font-size:14px}ul.mini li{margin:3px 0}
+.grupo{padding:10px 0;border-top:1px solid var(--linea)}.grupo:first-of-type{border-top:0}
+.grupo .acciones{margin-top:6px}
+.lista a.fila-link>svg{width:20px;height:20px;flex:none;margin-top:3px;color:var(--gris)}
+@media(min-width:901px){.solo-movil{display:none}}
+.just .chips button{text-align:left}

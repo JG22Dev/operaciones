@@ -104,7 +104,7 @@ create table if not exists public.reglas(
 -- resultados de gestión que cierran un envío aunque el estado de Cardinal siga abierto
 create or replace function public.resultado_cierra(r text) returns boolean
 language sql immutable as $$
-  select coalesce(r,'') in ('Entregado','Recuperado en depo','Ingresó a depo','Rendido al vendedor','Cerrado OK')
+  select coalesce(r,'') in ('Entregado','Rendido al vendedor','Cerrado OK','Perdido o siniestro')
 $$;
 
 -- ---------- envíos ----------
@@ -162,12 +162,24 @@ begin
   else
     new.categoria := r.categoria; new.abierto := r.abierto; new.accion := r.accion;
   end if;
+  -- estaba abierto y no vino en el último export de abiertos: en Cardinal ya se cerró (entregado o devuelto)
   if new.salio_de_cardinal is not null and (new.visto_cardinal is null or new.salio_de_cardinal > new.visto_cardinal)
-     and new.abierto and new.estado <> 'Pedido Cancelado' then
-    new.categoria := 'Salió de Cardinal: verificar';
-    new.accion := 'No vino en el último export completo: probablemente se entregó o cerró';
+     and new.abierto then
+    new.categoria := 'Se cerró en Cardinal: confirmar';
+    new.accion := 'No vino en el último export de abiertos: en Cardinal ya se entregó o se devolvió. Confirmalo con una nota o una foto';
   end if;
-  if public.resultado_cierra(new.resultado) then new.abierto := false; end if;
+  -- lo que el equipo confirmó que está en el depósito sigue abierto hasta que se reasigna o vuelve a la tienda
+  if new.abierto and new.resultado in ('En depo','Ingresó a depo','Recuperado en depo') then
+    new.categoria := 'En el depósito';
+    new.accion := case when new.tipo in ('Inversa','Retiro','Cambio') or new.estado in ('Pedido Cancelado','Devolución')
+                       then 'Separarlo y devolverlo a la tienda' else 'Volver a asignarle un chofer' end;
+  elsif new.abierto and new.resultado = 'Lista para devolver' then
+    new.categoria := 'Lista para devolver';
+    new.accion := 'Espera que la tienda la retire o que se la lleven';
+  end if;
+  if public.resultado_cierra(new.resultado) and new.abierto then
+    new.abierto := false; new.categoria := 'Cerrado'; new.accion := '';
+  end if;
   new.grupo_key := public.clave_destino(new.dir);
   new.actualizado := now();
   new.actualizado_por := public.mi_nombre();
@@ -212,8 +224,8 @@ begin
       insert into eventos(envio_id, usuario, origen, campo, de, a) values (new.id, quien, o, nombres[i], va, vn);
     end if;
   end loop;
-  if old.categoria is distinct from new.categoria and new.categoria = 'Salió de Cardinal: verificar' then
-    insert into eventos(envio_id, usuario, origen, texto) values (new.id, quien, 'cardinal', 'No vino en el export completo (último estado: '||coalesce(new.estado,'')||')');
+  if old.categoria is distinct from new.categoria and new.categoria = 'Se cerró en Cardinal: confirmar' then
+    insert into eventos(envio_id, usuario, origen, texto) values (new.id, quien, 'cardinal', 'No vino en el export de abiertos (último estado: '||coalesce(new.estado,'')||'): hay que confirmar qué pasó');
   end if;
   if coalesce(array_length(new.fotos,1),0) > coalesce(array_length(old.fotos,1),0) then
     insert into eventos(envio_id, usuario, origen, texto) values (new.id, quien, o, 'Se agregó foto de etiqueta');
@@ -237,14 +249,22 @@ create table if not exists public.reclamos(
 );
 create index if not exists reclamos_envio on public.reclamos(envio_id, ts desc);
 
--- guarda una gestión completa en una sola llamada (reclamo + resultado + quién lo tiene + nota)
-create or replace function public.registrar_gestion(p_envio text, p_resultado text, p_canal text, p_quien text, p_texto text, p_asignado text)
+-- guarda una gestión completa en una sola llamada (reclamo + resultado + quién lo tiene + nota + fotos)
+-- Cerrar un envío a mano (Entregado, Devuelto a la tienda, Cerrado OK, Perdido) exige un motivo escrito o una foto.
+drop function if exists public.registrar_gestion(text,text,text,text,text,text);
+create or replace function public.registrar_gestion(p_envio text, p_resultado text, p_canal text, p_quien text, p_texto text, p_asignado text, p_fotos text[] default '{}')
 returns void language plpgsql security definer set search_path = public as $$
 declare e envios; contacto boolean := p_canal is not null and p_canal <> '' and p_canal not like 'Sin contacto%';
+        nf int := coalesce(cardinality(p_fotos),0);
 begin
   if not public.es_staff() then raise exception 'Solo el equipo de operaciones puede hacer esto'; end if;
   select * into e from envios where id = p_envio for update;
   if not found then raise exception 'No existe el envío %', p_envio; end if;
+  if (public.resultado_cierra(p_resultado) or p_resultado in ('Ingresó a depo','Recuperado en depo','Lista para devolver'))
+     and coalesce(p_resultado,'') is distinct from coalesce(e.resultado,'')
+     and coalesce(trim(p_texto),'') = '' and nf = 0 then
+    raise exception 'Para marcarlo como "%" escribí por qué o subí una foto. Queda en la auditoría.', p_resultado;
+  end if;
   perform set_config('app.origen', case when contacto then 'reclamo' else 'manual' end, true);
   if contacto then
     insert into reclamos(envio_id, usuario, quien, canal, texto, resultado)
@@ -254,12 +274,20 @@ begin
   elsif coalesce(p_texto,'') <> '' then
     insert into eventos(envio_id, usuario, origen, texto) values (p_envio, public.mi_nombre(), 'manual', 'Nota: '||p_texto);
   end if;
+  if nf > 0 or (coalesce(p_resultado,'') <> '' and coalesce(p_resultado,'') is distinct from coalesce(e.resultado,'') and coalesce(trim(p_texto),'') <> '') then
+    insert into evidencias(envio_id, usuario, motivo, nota, fotos)
+    values (p_envio, public.mi_nombre(), coalesce(nullif(p_resultado,''),'Nota'), coalesce(p_texto,''), coalesce(p_fotos,'{}'));
+    if nf > 0 then
+      insert into eventos(envio_id, usuario, origen, texto) values (p_envio, public.mi_nombre(), 'manual', format('Adjuntó %s foto(s) como justificación', nf));
+    end if;
+  end if;
   update envios set
     resultado = coalesce(p_resultado, resultado),
     nota = coalesce(nullif(p_texto,''), nota),
     asignado = coalesce(p_asignado, asignado),
     asignado_en = case when p_asignado is not null and p_asignado is distinct from e.asignado then
                        case when p_asignado = '' then null else now() end else asignado_en end,
+    con_foto = con_foto or nf > 0,
     gestion_ts = now(), gestion_por = public.mi_nombre(), gestion_tipo = case when contacto then 'reclamo' else 'manual' end
   where id = p_envio;
 end $$;
@@ -277,17 +305,8 @@ begin
   get diagnostics n = row_count; return n;
 end $$;
 
--- cerrar en bloque (ej. los que salieron de Cardinal)
-create or replace function public.cerrar_envios(p_ids text[], p_resultado text default 'Cerrado OK') returns int
-language plpgsql security definer set search_path = public as $$
-declare n int;
-begin
-  if not public.es_staff() then raise exception 'Solo el equipo de operaciones puede hacer esto'; end if;
-  perform set_config('app.origen','manual', true);
-  update envios set resultado = p_resultado, gestion_ts = now(), gestion_por = public.mi_nombre(), gestion_tipo = 'manual'
-   where id = any(p_ids) and resultado is distinct from p_resultado;
-  get diagnostics n = row_count; return n;
-end $$;
+-- cerrar en bloque sin motivo ya no se puede: ahora se usa confirmar_envios (pide nota o foto)
+drop function if exists public.cerrar_envios(text[], text);
 
 -- ---------- importación de Cardinal (en 3 pasos para soportar archivos grandes) ----------
 create table if not exists public.importaciones(
@@ -392,15 +411,15 @@ begin
   if imp.completo and not imp.terminado then
     perform set_config('app.origen','cardinal', true);
     update envios set salio_de_cardinal = imp.ts
-     where abierto and 'cardinal' = any(origen) and estado <> 'Pedido Cancelado'
+     where abierto and 'cardinal' = any(origen)
        and (visto_cardinal is null or visto_cardinal < imp.ts)
        and (salio_de_cardinal is null or salio_de_cardinal < coalesce(visto_cardinal, salio_de_cardinal));
     get diagnostics n = row_count;
   end if;
   update importaciones set terminado = true, salieron = n where id = p_imp returning * into imp;
   insert into eventos(envio_id, usuario, origen, texto)
-  values (null, public.mi_nombre(), 'cardinal', format('Importación%s: %s nuevos, %s actualizados (%s cambiaron de estado), %s cerrados no cargados, %s unificados, %s salieron de Cardinal',
-          case when imp.completo then ' completa' else '' end, imp.nuevos, imp.actualizados, imp.cambios_estado, imp.ignorados, imp.unificados, imp.salieron));
+  values (null, public.mi_nombre(), 'cardinal', format('Importación%s: %s nuevos, %s actualizados (%s cambiaron de estado), %s cerrados no cargados, %s unificados, %s para confirmar (no vinieron)',
+          case when imp.completo then ' de todos los abiertos' else '' end, imp.nuevos, imp.actualizados, imp.cambios_estado, imp.ignorados, imp.unificados, imp.salieron));
   return imp;
 end $$;
 
@@ -516,9 +535,9 @@ insert into public.reglas(estado, tipo, categoria, abierto, accion) values
  ('En Reparto','Cambio','Cambio pendiente',true,'Llevar el nuevo y retirar el viejo en la misma visita')
 on conflict (estado, tipo) do nothing;
 
-grant execute on function public.registrar_gestion(text,text,text,text,text,text), public.asignar(text[],text), public.cerrar_envios(text[],text),
+grant execute on function public.asignar(text[],text),
   public.iniciar_importacion(text[],boolean), public.importar_lote(bigint,jsonb), public.finalizar_importacion(bigint), public.recalcular_categorias() to authenticated;
-revoke execute on function public.registrar_gestion(text,text,text,text,text,text), public.asignar(text[],text), public.cerrar_envios(text[],text),
+revoke execute on function public.asignar(text[],text),
   public.iniciar_importacion(text[],boolean), public.importar_lote(bigint,jsonb), public.finalizar_importacion(bigint) from anon, public;
 
 -- =====================================================================
@@ -876,7 +895,7 @@ insert into public.reglas(estado, tipo, categoria, abierto, accion) values
 on conflict (estado, tipo) do nothing;
 create or replace function public.resultado_cierra(r text) returns boolean
 language sql immutable as $$
-  select coalesce(r,'') in ('Entregado','Recuperado en depo','Ingresó a depo','Rendido al vendedor','Cerrado OK')
+  select coalesce(r,'') in ('Entregado','Rendido al vendedor','Cerrado OK','Perdido o siniestro')
 $$;
 
 -- ---------- permisos v2 ----------
@@ -965,4 +984,165 @@ do $$ begin
     perform cron.unschedule(jobid) from cron.job where jobname = 'recordatorio-diario';
     perform cron.schedule('recordatorio-diario', '45 20 * * *', 'select public.generar_recordatorios(true)');
   end if;
+end $$;
+
+-- =====================================================================
+--  v3: justificaciones, "Se cerró en Cardinal: confirmar", repartidores,
+--      nodos y sábados de los jefes de zona, avisos en lote
+-- =====================================================================
+
+-- ---------- jefes de zona: nodo y zonas de los sábados ----------
+alter table public.responsables add column if not exists nodo text not null default 'Nodo 1';
+alter table public.responsables add column if not exists zonas_sabado text[] not null default '{}';
+
+-- ---------- envíos: marcas de justificación ----------
+alter table public.envios add column if not exists con_foto boolean not null default false;
+alter table public.envios add column if not exists confirmado timestamptz;        -- última vez que alguien lo confirmó con motivo
+alter table public.envios add column if not exists confirmado_por text;
+
+-- ---------- evidencias: el porqué de cada cierre o cambio de etapa (no se edita ni se borra) ----------
+create table if not exists public.evidencias(
+  id bigint generated always as identity primary key,
+  envio_id text not null,
+  ts timestamptz not null default now(),
+  usuario text not null default '',
+  motivo text not null default '',
+  nota text not null default '',
+  fotos text[] not null default '{}',      -- rutas en el bucket "adjuntos": envios/<lote>/<archivo>.jpg
+  lote text                                -- los confirmados juntos comparten lote
+);
+create index if not exists evidencias_envio on public.evidencias(envio_id, ts desc);
+alter table public.evidencias enable row level security;
+drop policy if exists equipo on public.evidencias;
+create policy equipo on public.evidencias for select to authenticated using (public.es_staff());
+grant select on public.evidencias to authenticated;
+revoke insert, update, delete on public.evidencias from authenticated, anon;
+
+-- confirma uno o varios envíos con un motivo. Exige una nota o al menos una foto.
+--  p_resultado: Entregado, Ingresó a depo, Lista para devolver, Rendido al vendedor, Perdido o siniestro,
+--               Lo tiene el chofer, Sin respuesta… o '' para dejar solo la nota (sigue abierto)
+create or replace function public.confirmar_envios(p_ids text[], p_motivo text, p_resultado text, p_nota text, p_fotos text[] default '{}')
+returns int language plpgsql security definer set search_path = public as $$
+declare n int := 0; v_lote text := md5(random()::text || clock_timestamp()::text); nf int := coalesce(cardinality(p_fotos),0); i text;
+begin
+  if not public.es_staff() then raise exception 'Solo el equipo de operaciones puede hacer esto'; end if;
+  if coalesce(trim(p_nota),'') = '' and nf = 0 then
+    raise exception 'Escribí por qué o subí una foto. Queda en la auditoría.';
+  end if;
+  if coalesce(cardinality(p_ids),0) = 0 then return 0; end if;
+  perform set_config('app.origen','manual', true);
+  foreach i in array p_ids loop
+    continue when not exists (select 1 from envios where id = i);
+    insert into evidencias(envio_id, usuario, motivo, nota, fotos, lote)
+    values (i, public.mi_nombre(), coalesce(nullif(p_motivo,''), p_resultado, ''), coalesce(p_nota,''), coalesce(p_fotos,'{}'), v_lote);
+    insert into eventos(envio_id, usuario, origen, texto)
+    values (i, public.mi_nombre(), 'manual',
+            format('%s. Por qué: %s%s%s', coalesce(nullif(p_motivo,''), p_resultado),
+                   coalesce(nullif(trim(p_nota),''),'(ver foto)'),
+                   case when nf > 0 then format(' (%s foto/s)', nf) else '' end,
+                   case when cardinality(p_ids) > 1 then format(' [en lote de %s]', cardinality(p_ids)) else '' end));
+    update envios set
+      resultado = case when coalesce(p_resultado,'') = '' then resultado else p_resultado end,
+      nota = coalesce(nullif(trim(p_nota),''), nota),
+      con_foto = con_foto or nf > 0,
+      confirmado = now(), confirmado_por = public.mi_nombre(),
+      gestion_ts = now(), gestion_por = public.mi_nombre(), gestion_tipo = 'manual'
+    where id = i;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+-- registra que se le consultó o recordó a alguien por varios paquetes a la vez (un solo WhatsApp con la lista)
+create or replace function public.avisar_envios(p_ids text[], p_quien text, p_canal text, p_texto text)
+returns int language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if not public.es_staff() then raise exception 'Solo el equipo de operaciones puede hacer esto'; end if;
+  perform set_config('app.origen','reclamo', true);
+  insert into reclamos(envio_id, usuario, quien, canal, texto)
+  select e.id, public.mi_nombre(), coalesce(p_quien,''), coalesce(p_canal,'WhatsApp'), coalesce(p_texto,'') from envios e where e.id = any(p_ids);
+  insert into eventos(envio_id, usuario, origen, texto)
+  select e.id, public.mi_nombre(), 'reclamo', format('%s a %s por %s (lista de %s paquetes)', coalesce(nullif(p_texto,''),'Consulta'), coalesce(nullif(p_quien,''),'—'), coalesce(p_canal,'WhatsApp'), cardinality(p_ids))
+    from envios e where e.id = any(p_ids);
+  update envios set gestion_ts = now(), gestion_por = public.mi_nombre(), gestion_tipo = 'reclamo' where id = any(p_ids);
+  get diagnostics n = row_count; return n;
+end $$;
+
+-- ---------- repartidores (cadetes): para mandarles el recordatorio por WhatsApp ----------
+create table if not exists public.repartidores(
+  id bigint generated always as identity primary key,
+  nombre text unique not null,             -- como figura en la columna "chofer" de Cardinal
+  tel text not null default '',
+  alias text[] not null default '{}',      -- otras formas en que aparece el nombre
+  activo boolean not null default true
+);
+alter table public.repartidores enable row level security;
+drop policy if exists equipo on public.repartidores;
+create policy equipo on public.repartidores for all to authenticated using (public.es_staff()) with check (public.es_staff());
+grant select, insert, update, delete on public.repartidores to authenticated;
+
+-- ---------- los envíos solo se cambian con las funciones (así siempre queda quién y por qué) ----------
+revoke insert, update on public.envios from authenticated, anon;
+
+-- ---------- recordatorio diario: suma lo que falta confirmar y avisa al admin si algo pasa de 3 días ----------
+create or replace function public.generar_recordatorios(p_todos boolean default false) returns int
+language plpgsql security definer set search_path = public as $$
+declare p record; sin int; alta int; tar int; tk int; conf int; conf3 int; n int := 0;
+begin
+  select count(*) into sin from envios where abierto and (gestion_ts is null or gestion_ts < now() - interval '20 hours');
+  select count(*) into alta from envios where abierto and (categoria like 'Cancel%' or fecha <= current_date - 7);
+  select count(*) into tk from tickets where estado in ('nuevo','en_curso','esperando');
+  select count(*), count(*) filter (where salio_de_cardinal < now() - interval '3 days') into conf, conf3
+    from envios where abierto and categoria = 'Se cerró en Cardinal: confirmar';
+  if p_todos and auth.uid() is not null and not public.es_admin() then p_todos := false; end if;
+  if not p_todos and not public.es_staff() then return 0; end if;
+  for p in select id, rol from perfiles where activo and rol in ('admin','operador') and (p_todos or id = auth.uid()) loop
+    select count(*) into tar from tareas where hecha is null and (para = p.id or para is null);
+    if not exists (select 1 from notificaciones where para = p.id and tipo = 'recordatorio' and ts > now() - interval '12 hours') then
+      insert into notificaciones(para, tipo, titulo, texto, link)
+      values (p.id, 'recordatorio', 'Tu resumen del día',
+              format('%s para confirmar (se cerraron en Cardinal), %s envíos para reclamar hoy (%s urgentes), %s tareas pendientes y %s reclamos abiertos.', conf, sin, alta, tar, tk),
+              case when conf > 0 then '#confirmar' else '#inicio' end);
+      n := n + 1;
+    end if;
+    if p.rol = 'admin' and conf3 > 0 and not exists (select 1 from notificaciones where para = p.id and tipo = 'alerta' and ts > now() - interval '12 hours') then
+      insert into notificaciones(para, tipo, titulo, texto, link)
+      values (p.id, 'alerta', format('%s sin confirmar hace más de 3 días', conf3),
+              'Se cerraron en Cardinal y nadie confirmó qué pasó. Revisalos en Confirmar.', '#confirmar');
+      n := n + 1;
+    end if;
+  end loop;
+  return n;
+end $$;
+
+grant execute on function public.confirmar_envios(text[],text,text,text,text[]), public.avisar_envios(text[],text,text,text),
+  public.registrar_gestion(text,text,text,text,text,text,text[]) to authenticated;
+revoke execute on function public.confirmar_envios(text[],text,text,text,text[]), public.avisar_envios(text[],text,text,text),
+  public.registrar_gestion(text,text,text,text,text,text,text[]) from anon, public;
+
+-- ---------- fotos de justificación: envios/<lote>/<archivo>.jpg, solo el equipo ----------
+do $$ begin
+  if exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'storage' and c.relname = 'objects') then
+    execute 'drop policy if exists adj_env_ver on storage.objects';
+    execute $p$create policy adj_env_ver on storage.objects for select to authenticated using (bucket_id = 'adjuntos' and (storage.foldername(name))[1] = 'envios' and public.es_staff())$p$;
+    execute 'drop policy if exists adj_env_subir on storage.objects';
+    execute $p$create policy adj_env_subir on storage.objects for insert to authenticated with check (bucket_id = 'adjuntos' and (storage.foldername(name))[1] = 'envios' and public.es_staff())$p$;
+  end if;
+end $$;
+
+do $$ declare t text; begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['evidencias','repartidores'] loop
+      if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename=t) then
+        execute format('alter publication supabase_realtime add table public.%I', t);
+      end if;
+    end loop;
+  end if;
+end $$;
+
+-- recalcula las situaciones con la lógica nueva (lo que estaba en "Salió de Cardinal" pasa a "Se cerró en Cardinal: confirmar")
+do $$ begin
+  perform set_config('app.origen','sistema', true);
+  update public.envios set estado = estado where abierto or categoria = 'Salió de Cardinal: verificar' or resultado in ('Ingresó a depo','Recuperado en depo','En depo');
 end $$;
