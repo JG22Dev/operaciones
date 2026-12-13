@@ -135,6 +135,10 @@ Si ya tenías la versión 2 andando, son tres pasos:
 2. **Jefes de zona:** pegá `supabase/responsables.sql` → **Run**. Agrega las zonas de los sábados que estaban en la planilla.
 3. **La web:** subí los cambios a GitHub (comandos en "Subir a GitHub"). En un par de minutos se actualiza sola. Si en el celular ves la versión vieja, cerrá la app y abrila de nuevo.
 
+## Copia de seguridad
+
+El plan gratis no guarda copias. **Más → Copia de seguridad** (solo admin) descarga un Excel con todas las tablas. Una vez por semana, guardalo en Drive; si pasan 7 días, llega un aviso.
+
 ## Empezar de cero
 
 `supabase/borrar_datos.sql` borra todos los datos (envíos, movimientos, reclamos, tareas, pases, notificaciones) y deja los usuarios, los jefes de zona, las reglas y los repartidores. Se pega en SQL Editor → Run. Las fotos se borran a mano en Storage → adjuntos. **No se puede deshacer.**

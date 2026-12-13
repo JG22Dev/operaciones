@@ -27,6 +27,7 @@ Para todo el equipo de operaciones: Javier, Ana, Adri y Nicole. Explica qué hay
 | **Nodo** | El grupo de jefes de zona: Nodo 1 es el de siempre y Nodo 2 el otro. |
 | **Sábados** | Algunos jefes cambian de zona los sábados. Si el envío es de un sábado, la app sugiere el jefe de ese día. |
 | **Confirmar** | Envíos que estaban abiertos y **no vinieron en el último export de abiertos**: en Cardinal ya se entregaron o se devolvieron. |
+| **Consulta** | Cuando le preguntás a un chofer o jefe de zona por un paquete. No es lo mismo que un reclamo de cliente. |
 | **Justificación** | El porqué de un cambio: una nota, una foto o las dos. No se puede borrar. |
 
 ## 3. La rutina del turno
@@ -44,6 +45,8 @@ Para todo el equipo de operaciones: Javier, Ana, Adri y Nicole. Explica qué hay
 2. En la app: **Más → Importar Cardinal**.
 3. Dejá tildado **"Este export trae todos los abiertos"**. Destildalo solo si bajaste algunos estados sueltos.
 4. Elegí los archivos CSV (podés elegir varios juntos) y esperá el "Listo".
+
+> Si el archivo no trae buena parte de lo abierto, el sistema te pregunta antes de mandarlos a Confirmar.
 
 > Podés importar las veces que quieras: no duplica, y lo que cargó el equipo no se pisa.
 
@@ -73,7 +76,7 @@ Todo lo que estaba abierto y no vino en el export aparece en **Confirmar**. Cada
 **Cómo se confirma:**
 
 1. Marcá uno o varios. Podés filtrar por jefe, chofer, cliente, días o "sin foto", y usar "Seleccionar los que se ven".
-2. Elegí **qué pasó**: Entregado, Está en el depósito, Devuelto a la tienda, Sigue en la calle, Consulté sin novedad o Perdido.
+2. Elegí **qué pasó**: Entregado, En el depósito, Devuelto a la tienda, Sigue en la calle, Consulté sin novedad o Perdido.
 3. Escribí **por qué**. Por ejemplo: "Vi en Cardinal que figura Entregado el 11/12". Para Entregado ya te lo dejo escrito; corregilo si hace falta.
 4. Si tenés una **foto o captura** (la de Cardinal, la del paquete, la del remito), subila. Es opcional, pero mejor si hay.
 5. Tocá **Confirmar**.
@@ -82,7 +85,7 @@ Todo lo que estaba abierto y no vino en el export aparece en **Confirmar**. Cada
 
 **Lo que no confirmes no se pierde:** te aparece todos los días en el resumen. A los 3 días se pone en rojo y le avisa al administrador.
 
-### Reclamar y recordar por WhatsApp
+### Recordar y consultar por WhatsApp
 
 En **Recordatorios** hay dos pestañas:
 
@@ -93,7 +96,7 @@ Al tocar **WhatsApp** o **Copiar mensaje**, en cada envío queda anotado que se 
 
 **Si un repartidor no tiene WhatsApp cargado:** tocá **Cargarlo**, escribí el número y guardá. El nombre tiene que ser como figura en Cardinal. Si aparece de varias formas ("Emanuel molina", "Emanuel  molina "), ponelas en "otros nombres".
 
-También podés reclamarle a un jefe desde **Envíos**: en "Quién lo tiene" elegí el jefe y aparece el botón para mandarle todo junto.
+También podés consultarle a un jefe desde **Envíos**: en "Quién lo tiene" elegí el jefe y aparece el botón para mandarle todo junto.
 
 ### Cancelados, inversas y devoluciones
 
@@ -102,9 +105,9 @@ En **Devoluciones** cada paquete está en una columna:
 **Sin pedir → Pedidos → En el depósito → Listas para devolver → Devueltas**
 
 1. **Pedirlos:** abajo de todo están agrupados por chofer o jefe, con el botón de WhatsApp. Al mandarlo pasan a "Pedidos".
-2. **Cuando llega al depósito:** marcalo, elegí **Llegó al depósito** y escribí quién lo trajo, o sacale una foto.
+2. **Cuando llega al depósito:** marcalo, elegí **En el depósito** y escribí quién lo trajo, o sacale una foto.
 3. **Cuando está separado para la tienda:** **Lista para devolver**.
-4. **Cuando se lo lleva la tienda:** **Devuelta a la tienda**, con la foto del remito firmado si hay.
+4. **Cuando se lo lleva la tienda:** **Devuelto a la tienda**, con la foto del remito firmado si hay.
 
 Cada paso pide un porqué o una foto.
 
@@ -121,14 +124,14 @@ En **Envíos** podés:
 Tocá cualquier envío y se abre su **ficha**:
 
 - **¿Quién lo tiene?:** el chofer de Cardinal, quién lo tiene confirmado y el jefe sugerido para comparar. Si confirmaste con el jefe, tocá **"Confirmé que lo tiene…"**, escribí cómo lo confirmaste y guardá.
-- **¿Qué pasó?:** elegí el resultado, cómo consultaste, a quién y la nota. Para cerrar a mano (Entregado, Rendido, Cerrado OK, Perdido) o pasarlo al depósito **te pide por qué o una foto**.
+- **¿Qué pasó?:** elegí el resultado, cómo consultaste, a quién y la nota. Para cerrar a mano (Entregado, Devuelto a la tienda, Cerrado OK, Perdido) o pasarlo al depósito **te pide por qué o una foto**.
 - **Justificaciones:** cada confirmación con su foto.
 - **Historial:** todo lo que pasó, de Cardinal y del equipo.
 - Botones: WhatsApp al jefe, ver en el mapa y abrir un reclamo.
 
-### Reclamos
+### Reclamos de clientes
 
-En **Reclamos** van los problemas con un pedido: no llegó, llegó dañado, faltante, cancelación, cambio.
+En **Reclamos de clientes** van los problemas con un pedido: no llegó, llegó dañado, faltante, cancelación, cambio.
 
 - Los carga el equipo (lo que llega por el grupo de WhatsApp) o el **cliente** desde su usuario.
 - Se pueden sumar fotos.
@@ -169,6 +172,7 @@ Todo lo que cambia queda en **Movimientos**: qué, de qué valor a cuál, quién
 
 - **Más → Usuarios:** crear usuarios (Operador, Admin o Cliente externo), cambiar contraseñas y desactivar. Al crear o cambiar una contraseña sale un cuadro para mandarla por WhatsApp.
 - **Más → Responsables y zonas:** los jefes de zona con su teléfono, su **Nodo**, sus localidades de lunes a viernes y las de los **sábados**. De acá sale el jefe sugerido.
+- **Más → Copia de seguridad:** una vez por semana, descargá el Excel con todos los datos y guardalo en Drive. Si pasan 7 días, te llega un aviso.
 - **Más → Reglas de estados:** qué significa cada estado de Cardinal según el tipo de envío.
 
 ## 7. Preguntas frecuentes

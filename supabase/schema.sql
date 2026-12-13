@@ -1088,6 +1088,27 @@ grant select, insert, update, delete on public.repartidores to authenticated;
 -- ---------- los envíos solo se cambian con las funciones (así siempre queda quién y por qué) ----------
 revoke insert, update on public.envios from authenticated, anon;
 
+-- ---------- copias de seguridad: quién y cuándo descargó la última ----------
+create table if not exists public.copias(
+  id bigint generated always as identity primary key,
+  ts timestamptz not null default now(),
+  usuario text not null default '',
+  detalle jsonb not null default '{}'
+);
+alter table public.copias enable row level security;
+drop policy if exists equipo on public.copias;
+create policy equipo on public.copias for select to authenticated using (public.es_staff());
+grant select on public.copias to authenticated;
+revoke insert, update, delete on public.copias from authenticated, anon;
+create or replace function public.registrar_copia(p_detalle jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.es_admin() then raise exception 'Solo el administrador hace la copia completa'; end if;
+  insert into copias(usuario, detalle) values (public.mi_nombre(), coalesce(p_detalle,'{}'));
+end $$;
+grant execute on function public.registrar_copia(jsonb) to authenticated;
+revoke execute on function public.registrar_copia(jsonb) from anon, public;
+
 -- ---------- recordatorio diario: suma lo que falta confirmar y avisa al admin si algo pasa de 3 días ----------
 create or replace function public.generar_recordatorios(p_todos boolean default false) returns int
 language plpgsql security definer set search_path = public as $$
@@ -1105,8 +1126,15 @@ begin
     if not exists (select 1 from notificaciones where para = p.id and tipo = 'recordatorio' and ts > now() - interval '12 hours') then
       insert into notificaciones(para, tipo, titulo, texto, link)
       values (p.id, 'recordatorio', 'Tu resumen del día',
-              format('%s para confirmar (se cerraron en Cardinal), %s envíos para reclamar hoy (%s urgentes), %s tareas pendientes y %s reclamos abiertos.', conf, sin, alta, tar, tk),
+              format('%s para confirmar (se cerraron en Cardinal), %s envíos para consultar hoy (%s urgentes), %s tareas pendientes y %s reclamos de clientes abiertos.', conf, sin, alta, tar, tk),
               case when conf > 0 then '#confirmar' else '#inicio' end);
+      n := n + 1;
+    end if;
+    if p.rol = 'admin' and not exists (select 1 from copias where ts > now() - interval '7 days')
+       and not exists (select 1 from notificaciones where para = p.id and tipo = 'copia' and ts > now() - interval '24 hours') then
+      insert into notificaciones(para, tipo, titulo, texto, link)
+      values (p.id, 'copia', 'Hacé la copia de seguridad semanal',
+              'Hace más de 7 días que no se descarga una copia de los datos. El plan gratis no guarda copias solo.', '#copia');
       n := n + 1;
     end if;
     if p.rol = 'admin' and conf3 > 0 and not exists (select 1 from notificaciones where para = p.id and tipo = 'alerta' and ts > now() - interval '12 hours') then
@@ -1186,7 +1214,7 @@ begin
    where id = e.id;
   txt := concat_ws('. ', 'Foto de la etiqueta', case when coalesce(trim(p_firma),'') <> '' then 'Firma del depósito: ' || trim(p_firma) end, nullif(trim(coalesce(p_nota,'')),''));
   insert into evidencias(envio_id, usuario, motivo, nota, fotos)
-  values (e.id, public.mi_nombre(), case when p_en_depo then 'Está en el depósito' else 'Foto de etiqueta' end, txt, array[p_foto]);
+  values (e.id, public.mi_nombre(), case when p_en_depo then 'En el depósito' else 'Foto de etiqueta' end, txt, array[p_foto]);
   if coalesce(trim(p_firma),'') <> '' then
     insert into eventos(envio_id, usuario, origen, texto) values (e.id, public.mi_nombre(), 'etiqueta', 'La etiqueta tiene la firma del depósito: ' || trim(p_firma));
   end if;
