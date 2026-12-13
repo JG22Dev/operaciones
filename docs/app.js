@@ -314,14 +314,33 @@ function filtered(soloAbiertos) {
     if (F.gest === 'sin' && (e.gestion_ts || done(e))) return false;
     if (F.gest === 'sinhoy' && !sinGestionHoy(e)) return false;
     if (F.gest === 'hoy' && !isToday(e.gestion_ts)) return false;
+    if (F.desde && (!e.fecha || e.fecha < F.desde)) return false;
+    if (F.hasta && (!e.fecha || e.fecha > F.hasta)) return false;
+    if (F.cli && e.cliente !== F.cli) return false;
+    if (F.est && e.estado !== F.est) return false;
     return true;
-  }).sort((a, b) => ({ ALTA: 0, MEDIA: 1, NORMAL: 2, OK: 3 }[prio(a)] - { ALTA: 0, MEDIA: 1, NORMAL: 2, OK: 3 }[prio(b)]) || String(a.fecha).localeCompare(String(b.fecha)));
+  }).sort(ORDEN[F.orden || 'prio'] || ORDEN.prio);
 }
+// formas de ordenar la lista de envíos
+const PR = { ALTA: 0, MEDIA: 1, NORMAL: 2, OK: 3 }, fe = e => String(e.fecha || '9999'), gts = e => e.gestion_ts ? new Date(e.gestion_ts).getTime() : 0;
+const ORDEN = {
+  prio: (a, b) => PR[prio(a)] - PR[prio(b)] || fe(a).localeCompare(fe(b)),
+  viejo: (a, b) => fe(a).localeCompare(fe(b)) || String(a.id).localeCompare(String(b.id)),
+  nuevo: (a, b) => String(b.fecha || '0000').localeCompare(String(a.fecha || '0000')) || String(a.id).localeCompare(String(b.id)),
+  gestion: (a, b) => gts(a) - gts(b) || fe(a).localeCompare(fe(b)),
+  cliente: (a, b) => String(a.cliente).localeCompare(String(b.cliente)) || fe(a).localeCompare(fe(b)),
+  loc: (a, b) => String(a.loc).localeCompare(String(b.loc)) || fe(a).localeCompare(fe(b))
+};
+const ORDENES = [['prio', 'Prioridad (urgentes primero)'], ['viejo', 'Más antiguo primero'], ['nuevo', 'Más nuevo primero'], ['gestion', 'Hace más tiempo sin gestionar'], ['cliente', 'Cliente (A a Z)'], ['loc', 'Localidad (A a Z)']];
+const filtrosActivos = () => ['q', 'resp', 'nodo', 'foto', 'origen', 'gest', 'desde', 'hasta', 'cli', 'est'].filter(k => F[k]).length + (F.alerta ? 1 : 0) + (F.cat !== '__abiertos' ? 1 : 0);
 function filtros() {
   const ts = env().filter(e => !done(e)).map(tiene); const lo = uniq(ts.filter(t => t.t === 'lo').map(t => t.n)), car = uniq(ts.filter(t => t.t === 'cardinal').map(t => t.n)), nodos = uniq(ST.resp.map(r => r.nodo || 'Nodo 1'));
   const opt = (v, t) => `<option value="${h(v)}" ${F.resp === v ? 'selected' : ''}>${h(t)}</option>`;
   return `<div class="panel fila" style="padding:14px 18px">
-   ${cliente() ? `<div><label for="fq">Buscar</label><input id="fq" value="${h(F.q)}" placeholder="ID, dirección"></div>` : ''}
+   <div><label for="fq">Buscar</label><input id="fq" value="${h(F.q)}" placeholder="ID, dirección, cliente, chofer"></div>
+   <div><label for="fs">Ordenar por</label><select id="fs">${ORDENES.map(([v, t]) => `<option value="${v}" ${(F.orden || 'prio') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+   <div><label for="fd1">Fecha de entrega desde</label><input id="fd1" type="date" value="${h(F.desde || '')}"></div>
+   <div><label for="fd2">Hasta</label><input id="fd2" type="date" value="${h(F.hasta || '')}"></div>
    ${staff() ? `<div><label for="fr">Quién lo tiene</label><select id="fr"><option value="">Todos</option>${opt('__sin', 'Sin chofer en Cardinal ni asignado')}
      <optgroup label="Jefe de zona (sugerido por la localidad)">${ST.resp.map(r => opt('jefe:' + r.nombre, r.nombre + ' (' + (r.nodo || 'Nodo 1') + ')')).join('')}</optgroup>
      <optgroup label="Chofer en Cardinal">${car.map(n => opt('cardinal:' + n, n)).join('')}</optgroup>
@@ -330,12 +349,15 @@ function filtros() {
    <div><label for="fc">Situación</label><select id="fc"><option value="__abiertos" ${F.cat === '__abiertos' ? 'selected' : ''}>Todos los abiertos</option><option value="" ${F.cat === '' ? 'selected' : ''}>Todos, también cerrados</option>${CATS().map(c => `<option ${F.cat === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div>
    ${staff() ? `<div><label for="fo">Tipo</label><select id="fo">${[['', 'Todos'], ['inversa', 'Inversas, retiros y cambios'], ['excel', 'Vinieron en Excel de cliente']].map(([v, t]) => `<option value="${v}" ${F.origen === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
    <div><label for="fg">Gestión</label><select id="fg">${[['', 'Todas'], ['sinhoy', 'Sin gestionar hoy'], ['sin', 'Nunca gestionados'], ['hoy', 'Gestionados hoy']].map(([v, t]) => `<option value="${v}" ${F.gest === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+   <div><label for="fcl">Cliente</label><select id="fcl"><option value="">Todos</option>${uniq(env().map(e => e.cliente).filter(Boolean)).map(c => `<option ${F.cli === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div>
+   <div><label for="fe">Estado en Cardinal</label><select id="fe"><option value="">Todos</option>${uniq(env().map(e => e.estado).filter(Boolean)).map(c => `<option ${F.est === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div>
    <div><label for="ff">Fotos</label><select id="ff">${[['', 'Con o sin foto'], ['con', 'Con foto'], ['sin', 'Sin foto']].map(([v, t]) => `<option value="${v}" ${(F.foto || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-   <label class="chk fijo" style="border:0;padding:0 0 10px"><input type="checkbox" id="fa" ${F.alerta ? 'checked' : ''}><span>Solo grupos</span></label>` : ''}</div>`;
+   <label class="chk fijo" style="border:0;padding:0 0 10px"><input type="checkbox" id="fa" ${F.alerta ? 'checked' : ''}><span>Solo grupos</span></label>` : ''}
+   ${filtrosActivos() ? `<div class="fijo" style="align-self:end;padding-bottom:4px"><button type="button" class="sec" id="fclr">Limpiar filtros (${filtrosActivos()})</button></div>` : ''}</div>`;
 }
 function vEnvios() {
   const l = filtered();
-  return `<div class="cab"><h1>${cliente() ? 'Mis envíos' : 'Envíos'}</h1><span class="note">${l.length} envío(s)${F.q ? ` con "${h(F.q)}" · <a href="#" id="fqx">Borrar búsqueda</a>` : ''}</span></div>${staff() ? `<p style="margin:-6px 0 12px"><a href="#etiquetas" class="sec mini" style="display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border-radius:var(--r1);text-decoration:none;border:1.5px solid var(--linea)">${ico('etiquetas')}Subir fotos de etiquetas</a></p>` : ''}${filtros()}
+  return `<div class="cab"><h1>${cliente() ? 'Mis envíos' : 'Envíos'}</h1><span class="note">${l.length} envío(s)${F.q ? ` con "${h(F.q)}" · <a href="#" id="fqx">Borrar búsqueda</a>` : ''}</span></div>${staff() ? `<p style="margin:-6px 0 12px"><a href="#etiquetas" class="btn-et">${ico('etiquetas')}Subir fotos de etiquetas</a></p>` : ''}${filtros()}
   ${F.cat === SALIO && l.length && staff() ? `<div class="aviso c-nar">Estos se cerraron en Cardinal y hay que confirmar qué pasó, con una nota o una foto. <a href="#confirmar">Ir a Confirmar</a></div>` : ''}
   ${staff() && String(F.resp || '').startsWith('jefe:') ? jefeBox(F.resp.slice(5), l.filter(e => !done(e))) : ''}
   <div class="panel" style="padding:4px 14px">${l.length ? l.slice(0, 300).map(envioRow).join('') : '<p class="vacio">No hay envíos con estos filtros.</p>'}</div>${l.length > 300 ? '<p class="note">Mostrando 300. Afiná los filtros.</p>' : ''}`;
@@ -862,6 +884,7 @@ document.addEventListener('click', async ev => {
       toast(`${data} envío(s): ${JM[0]}. Quedó en la auditoría.`); SEL.clear(); JM = null; JF = []; JN = ''; await refrescar(ids); render() }
     catch (e) { const er = $('#jerr'); if (er) er.textContent = 'No se pudo guardar: ' + errMsg(e); t.disabled = false; t.textContent = 'Confirmar' } return }
   if (t.dataset.rc) { RC.ver = t.dataset.rc; render(); return }
+  if (t.id === 'fclr') { F = { q: '', resp: '', origen: '', cat: '__abiertos', alerta: false, gest: '', orden: F.orden }; render(); return }
   if (t.dataset.etdel) { ET.splice(+t.dataset.etdel, 1); render(); return }
   if (t.id === 'etclr') { ET = []; render(); return }
   if (t.id === 'etgo') { ETG.guardando = true; render(); const ids = []; let ok = 0, mal = 0;
@@ -906,6 +929,8 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('change', async ev => {
   const t = ev.target;
+  if (t.id === 'fs') { F.orden = t.value; render() } if (t.id === 'fd1') { F.desde = t.value; render() } if (t.id === 'fd2') { F.hasta = t.value; render() }
+  if (t.id === 'fcl') { F.cli = t.value; render() } if (t.id === 'fe') { F.est = t.value; render() }
   if (t.id === 'fr') { F.resp = t.value; render() } if (t.id === 'fn') { F.nodo = t.value; render() } if (t.id === 'ff') { F.foto = t.value; render() }
   if (t.id === 'cr') { CF.resp = t.value; SEL.clear(); render() } if (t.id === 'cd') { CF.dias = t.value; SEL.clear(); render() } if (t.id === 'cfo') { CF.foto = t.value; SEL.clear(); render() } if (t.id === 'ccl') { CF.cli = t.value; SEL.clear(); render() }
   if (t.id === 'csall') { const sel = [...document.querySelectorAll('[data-sel]')].map(x => x.dataset.sel); for (const id of sel) t.checked ? SEL.add(id) : SEL.delete(id); JN = $('#jn')?.value ?? JN; render() }

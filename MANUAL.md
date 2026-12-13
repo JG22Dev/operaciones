@@ -108,6 +108,14 @@ En **Devoluciones** cada paquete está en una columna:
 
 Cada paso pide un porqué o una foto.
 
+### Buscar y ordenar envíos
+
+En **Envíos** podés:
+- **Buscar** por ID, dirección, cliente o chofer.
+- **Ordenar** por prioridad, más antiguo primero, más nuevo primero, hace más tiempo sin gestionar, cliente o localidad.
+- **Filtrar** por fecha de entrega (desde y hasta), cliente, estado en Cardinal, quién lo tiene, situación, tipo, gestión y fotos.
+- **Limpiar filtros** con un botón, que te dice cuántos tenés puestos.
+
 ### Ver o cambiar un envío
 
 Tocá cualquier envío y se abre su **ficha**:
