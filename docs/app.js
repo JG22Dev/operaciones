@@ -26,7 +26,7 @@ let SES = null, ME = null, VIEW = 'inicio', PARAM = '', DLG = null, DLGEV = [], 
 let F = { q: '', resp: '', origen: '', cat: '__abiertos', alerta: false, gest: '' }, M = { per: 'hoy', por: '', tipo: '', q: '' }, MOVS = [];
 let TK = { estado: 'abiertos', tipo: '', mio: false, q: '' }, TKDATA = null, FOTOS = [], SEL = new Set(), IMP = { pct: 0, msg: '' }, BOX = null, PWFORM = null;
 let XL = null, PART = { cliente: '', ver: 'falta' }, DEV = { cliente: '' };
-let CF = { q: '', resp: '', dias: '', foto: '', cli: '' }, RC = { ver: 'rep', tipo: '', cuando: 'hasta_hoy' }, JM = null, JF = [], JN = '', DLGJ = [];
+let ET = [], ETG = { firma: '', depo: false, guardando: false }, CF = { q: '', resp: '', dias: '', foto: '', cli: '' }, RC = { ver: 'rep', tipo: '', cuando: 'hasta_hoy' }, JM = null, JF = [], JN = '', DLGJ = [];
 const staff = () => ME && ['admin', 'operador'].includes(ME.rol);
 const admin = () => ME?.rol === 'admin';
 const cliente = () => ME?.rol === 'cliente';
@@ -181,6 +181,7 @@ const I = {
   movimientos: '<path d="M4 6h16M4 12h10M4 18h6"/>',
   confirmar: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1h11"/>',
   recordatorios: '<path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/><path d="M12 8v4l2 2"/>',
+  etiquetas: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h3v3H8zM13 8h3v3h-3zM8 13h3v3H8zM14 14h2v2h-2z"/>',
   cierre: '<path d="M12 3a9 9 0 109 9"/><path d="M12 7v5l3 3"/><path d="M17 3l4 4-4 4"/>',
   mas: '<path d="M12 8a2 2 0 100-4 2 2 0 000 4zm0 6a2 2 0 100-4 2 2 0 000 4zm0 6a2 2 0 100-4 2 2 0 000 4z"/>',
   campana: '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0"/>'
@@ -193,7 +194,7 @@ function navItems() {
   return [['inicio', 'Mi turno'], ['envios', 'Envíos', env().filter(e => !done(e) && !e.gestion_ts).length], ['confirmar', 'Confirmar', paraConfirmar().length], ['reclamos', 'Reclamos', ST.tickets.filter(t => t.estado === 'nuevo').length],
     ['recordatorios', 'Recordatorios'], ['devoluciones', 'Devoluciones'], ['particulares', 'Particulares'], ['equipo', 'Equipo', misTareas().length], ['movimientos', 'Movimientos'], ['cierre', 'Cierre del día'], ['mas', 'Más']];
 }
-const SUBV = { repartidores: 'recordatorios', ticket: 'reclamos', 'nuevo-reclamo': 'reclamos', cuenta: 'mas', usuarios: 'mas', responsables: 'mas', reglas: 'mas', importar: 'mas', exportar: 'mas' };
+const SUBV = { etiquetas: 'envios', repartidores: 'recordatorios', ticket: 'reclamos', 'nuevo-reclamo': 'reclamos', cuenta: 'mas', usuarios: 'mas', responsables: 'mas', reglas: 'mas', importar: 'mas', exportar: 'mas' };
 function shell(body) {
   const items = navItems(), cur = SUBV[VIEW] || VIEW, n = unread();
   const movil = cliente() ? items : [items[0], items[1], items[2], items[3], ['mas', 'Más']];
@@ -334,7 +335,7 @@ function filtros() {
 }
 function vEnvios() {
   const l = filtered();
-  return `<div class="cab"><h1>${cliente() ? 'Mis envíos' : 'Envíos'}</h1><span class="note">${l.length} envío(s)${F.q ? ` con "${h(F.q)}" · <a href="#" id="fqx">Borrar búsqueda</a>` : ''}</span></div>${filtros()}
+  return `<div class="cab"><h1>${cliente() ? 'Mis envíos' : 'Envíos'}</h1><span class="note">${l.length} envío(s)${F.q ? ` con "${h(F.q)}" · <a href="#" id="fqx">Borrar búsqueda</a>` : ''}</span></div>${staff() ? `<p style="margin:-6px 0 12px"><a href="#etiquetas" class="sec mini" style="display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border-radius:var(--r1);text-decoration:none;border:1.5px solid var(--linea)">${ico('etiquetas')}Subir fotos de etiquetas</a></p>` : ''}${filtros()}
   ${F.cat === SALIO && l.length && staff() ? `<div class="aviso c-nar">Estos se cerraron en Cardinal y hay que confirmar qué pasó, con una nota o una foto. <a href="#confirmar">Ir a Confirmar</a></div>` : ''}
   ${staff() && String(F.resp || '').startsWith('jefe:') ? jefeBox(F.resp.slice(5), l.filter(e => !done(e))) : ''}
   <div class="panel" style="padding:4px 14px">${l.length ? l.slice(0, 300).map(envioRow).join('') : '<p class="vacio">No hay envíos con estos filtros.</p>'}</div>${l.length > 300 ? '<p class="note">Mostrando 300. Afiná los filtros.</p>' : ''}`;
@@ -489,6 +490,47 @@ function vConfirmar() {
    <div>${jPanel('confirmar')}</div></div>` : '<div class="panel"><p class="vacio">No hay nada para confirmar. Cuando importes el export de abiertos marcando "trae todos los abiertos", lo que no venga aparece acá.</p></div>'}`;
 }
 
+/* =============== FOTOS DE ETIQUETAS =============== */
+// El QR de las etiquetas de Cardinal trae {"internalID": "...", "externalID": "..."}
+async function leerQR(file) {
+  if (!window.jsQR) return '';
+  const bmp = await createImageBitmap(file); const base = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  for (const k of [base, base * 0.6, Math.min(1, base * 1.5), base * 0.4]) {
+    const w = Math.round(bmp.width * k), hh = Math.round(bmp.height * k); const c = document.createElement('canvas'); c.width = w; c.height = hh;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0, w, hh);
+    const r = jsQR(x.getImageData(0, 0, w, hh).data, w, hh, { inversionAttempts: 'attemptBoth' }); if (r?.data) return r.data;
+  }
+  return '';
+}
+function idsDeQR(t) { try { const j = JSON.parse(t); return { id: String(j.internalID || '').trim(), ext: String(j.externalID || '').trim() } } catch { const m = String(t || '').match(/[A-Z0-9]{3}\d{15}/); return { id: m ? m[0] : '', ext: '' } } }
+function refEt(it) { const r = (it.ref || '').trim(); return /^[A-Z0-9]{18}$/i.test(r) ? { id: r.toUpperCase(), ext: it.ext || '' } : { id: '', ext: r } }
+function envioDeEt(it) { const { id, ext } = refEt(it); if (id && ST.envios.get(id)) return ST.envios.get(id); if (!ext) return null; const d = String(ext).replace(/\D/g, ''); if (d.length < 4) return null; const l = env().filter(e => String(e.ext || '').replace(/\D/g, '') === d); return l.length === 1 ? l[0] : null }
+async function agregarEtiquetas(files) {
+  const nuevos = [...files].map(f => ({ file: f, url: URL.createObjectURL(f), ref: '', ext: '', estado: 'leyendo', firma: '' })); ET = ET.concat(nuevos); render();
+  for (const it of nuevos) { try { const q = idsDeQR(await leerQR(it.file)); it.ref = q.id || q.ext; it.ext = q.ext; it.estado = it.ref ? 'ok' : 'sin' } catch { it.estado = 'sin' } }
+  render();
+}
+function etCard(it, i) {
+  const e = envioDeEt(it), r = refEt(it);
+  const est = it.estado === 'leyendo' ? '<span class="chip c-gris">Leyendo el QR…</span>' : it.estado === 'guardado' ? '<span class="chip c-ok">Guardada</span>' : it.estado === 'error' ? `<span class="chip c-mal">${h(it.msg || 'Error')}</span>` : it.ref ? (it.estado === 'ok' ? '<span class="chip c-ok">QR leído</span>' : '<span class="chip c-azul">Escrito a mano</span>') : '<span class="chip c-nar">No se pudo leer el QR</span>';
+  return `<div class="panel etq"><img src="${h(it.url)}" alt="Foto de etiqueta ${i + 1}" data-ver="${h(it.url)}"><div>${est}
+   <label for="etr${i}">ID de Cardinal o número externo</label><input id="etr${i}" data-etref="${i}" value="${h(it.ref)}" placeholder="TDA101226135030031 o 27815" ${it.estado === 'guardado' ? 'disabled' : ''}>
+   <p class="note" style="margin:6px 0">${e ? `<b>${h(e.dir || e.id)}</b>${e.loc ? ', ' + h(e.loc) : ''}. ${h(e.cliente)}, ${h(e.estado)}.` : it.ref ? (r.id ? 'No está en el sistema: se crea la ficha con este ID y se completa cuando venga en un export de Cardinal.' : 'No encontré un envío con ese número externo. Escribí el ID de Cardinal.') : 'Escribí el ID que figura como "Orden" en la etiqueta.'}</p>
+   <label for="etf${i}">Firma escrita (opcional)</label><input id="etf${i}" data-etfirma="${i}" value="${h(it.firma)}" placeholder="${h(ETG.firma || 'GE, Garano, Iván…')}" ${it.estado === 'guardado' ? 'disabled' : ''}>
+   ${it.estado !== 'guardado' ? `<button type="button" class="sec mini" data-etdel="${i}" style="margin-top:8px">Quitar</button>` : ''}</div></div>`;
+}
+function vEtiquetas() {
+  const pend = ET.filter(it => it.estado !== 'guardado'), listos = pend.filter(it => it.ref && (refEt(it).id || envioDeEt(it))), guard = ET.filter(it => it.estado === 'guardado').length;
+  return `<div class="cab"><h1>Fotos de etiquetas</h1><span class="note">${ET.length ? `${ET.length} foto(s), ${guard} guardada(s)` : ''}</span></div>
+  <p class="note" style="max-width:76ch">Subí varias fotos juntas. Leo el <b>código QR</b> de cada etiqueta (trae el ID de Cardinal) y pego la foto en su envío, donde queda como justificación. Si alguna no se lee, escribí el número que figura como "Orden". La <b>firma escrita a mano</b> (GE, Garano, Iván…) es la marca del depósito: queda anotada.</p>
+  <section class="panel"><div class="fila"><div><label for="etin">Fotos</label><input id="etin" type="file" accept="image/*" multiple></div>
+   <div><label for="etfirma">Firma del depósito que tienen (para todas, opcional)</label><input id="etfirma" value="${h(ETG.firma)}" placeholder="GE"></div></div>
+   <label class="chk" style="border:0;padding-left:0"><input type="checkbox" id="etdepo" ${ETG.depo ? 'checked' : ''}><span><b>Están en el depósito ahora.</b> <span class="note">Los marca "Ingresó a depo" y la foto queda como prueba. Si solo querés guardar la foto, no lo tildes.</span></span></label>
+   ${pend.length ? `<div class="fila" style="margin-top:8px"><div class="fijo"><button id="etgo" ${listos.length && !ETG.guardando ? '' : 'disabled'}>${ETG.guardando ? 'Guardando…' : `Guardar ${listos.length} foto(s)`}</button></div>${pend.length > listos.length ? `<p class="note">${pend.length - listos.length} sin ID: escribilo o quitala.</p>` : ''}</div>` : ''}
+   ${guard && !pend.length ? `<div class="fila" style="margin-top:8px"><div class="fijo"><button class="sec" id="etclr">Empezar otra tanda</button></div></div>` : ''}</section>
+  <div class="etgrid">${ET.map(etCard).join('')}</div>`;
+}
+
 /* =============== DEVOLUCIONES =============== */
 const etapa = e => e.resultado === 'Rendido al vendedor' ? 'devuelto' : e.resultado === 'Lista para devolver' ? 'lista' : DEPO.includes(e.resultado) ? 'depo' : e.gestion_tipo === 'reclamo' ? 'pedido' : 'sinpedir';
 const esDevol = e => (INV(e.tipo) || ['Pedido Cancelado', 'Devolución'].includes(e.estado) || ['En devolución', 'Cancelado: recuperar'].includes(e.categoria) || ['Lista para devolver', 'Rendido al vendedor', ...DEPO].includes(e.resultado))
@@ -637,7 +679,7 @@ async function loadMovs() {
 function vMas() {
   const it = cliente() ? [['cuenta', 'Mi cuenta', 'Cambiar tu contraseña.']] : [['cuenta', 'Mi cuenta', 'Tu contraseña y los avisos en este dispositivo.'], ['importar', 'Importar Cardinal', 'Subir los CSV del día.'], ['exportar', 'Exportar', 'Descargar los envíos como CSV.'],
     ...(admin() ? [['usuarios', 'Usuarios', 'Equipo y clientes externos, roles y contraseñas.'], ['responsables', 'Responsables y zonas', 'A quién se reclama según la localidad.'], ['reglas', 'Reglas de estados', 'Qué significa cada estado de Cardinal según el tipo.']] : [])];
-  const secc = cliente() ? [] : [['recordatorios', 'Recordatorios', 'WhatsApp a repartidores y jefes de zona.'], ['devoluciones', 'Devoluciones', 'Cancelados, inversas y cambios hasta la tienda.'], ['particulares', 'Particulares', 'Excel de los clientes.'], ['equipo', 'Equipo', 'Tareas y pases de turno.'], ['movimientos', 'Movimientos', 'La auditoría: quién cambió qué.'], ['cierre', 'Cierre del día', 'Lo que falta antes de irte y el pase de turno.']];
+  const secc = cliente() ? [] : [['recordatorios', 'Recordatorios', 'WhatsApp a repartidores y jefes de zona.'], ['devoluciones', 'Devoluciones', 'Cancelados, inversas y cambios hasta la tienda.'], ['particulares', 'Particulares', 'Excel de los clientes.'], ['equipo', 'Equipo', 'Tareas y pases de turno.'], ['movimientos', 'Movimientos', 'La auditoría: quién cambió qué.'], ['cierre', 'Cierre del día', 'Lo que falta antes de irte y el pase de turno.'], ['etiquetas', 'Fotos de etiquetas', 'Subir varias juntas: leo el QR y las pego en su envío.']];
   return `<h1>${cliente() ? 'Cuenta' : 'Más'}</h1>${secc.length ? `<div class="panel solo-movil" style="padding:4px 16px"><ul class="lista">${secc.map(([k, t, d]) => `<li><a class="fila-link" href="#${k}">${ico(k)}<span class="cuerpo"><span class="t">${t}</span><br><span class="note">${d}</span></span></a></li>`).join('')}</ul></div>` : ''}<div class="panel" style="padding:4px 16px"><ul class="lista">${it.map(([k, t, d]) => `<li><a class="fila-link" href="#${k}"><span class="cuerpo"><span class="t">${t}</span><br><span class="note">${d}</span></span></a></li>`).join('')}</ul></div>`;
 }
 function vCuenta() {
@@ -680,9 +722,11 @@ function vReglas() {
 }
 function vImportar() {
   return `<h1>Importar Cardinal</h1><section class="panel" style="max-width:820px"><p>Subí uno o varios CSV exportados de Cardinal. La base agrega lo nuevo, actualiza lo que ya estaba sin borrar lo que cargó el equipo, y aplica las <a href="#reglas">reglas de estados</a>.</p>
+  <p><a class="sec mini" href="#etiquetas" style="display:inline-flex;align-items:center;min-height:38px;padding:0 12px;border-radius:var(--r1);text-decoration:none">Subir fotos de etiquetas</a></p>
   <ul class="note"><li>No hace falta exportar los Entregados: lo que desaparece del export de abiertos se detecta solo.</li><li>Un Entregado normal que no seguíamos no se carga.</li><li>Un Entregado de inversa, retiro o cambio queda abierto hasta que vuelve al depósito.</li><li>Lo que cambió en Cardinal figura en Movimientos como "Cardinal".</li></ul>
   <label class="chk" style="border:0;padding-left:0"><input type="checkbox" id="icomp" checked><span><b>Este export trae todos los abiertos</b> (todos los estados menos Entregado; los Devueltos pueden venir o no).<br><span class="note">Lo que estaba abierto acá y no vino pasa a <a href="#confirmar">Confirmar</a>: en Cardinal ya se entregó o se devolvió. Si bajaste solo algunos estados, destildalo.</span></span></label>
-  <label for="if">Archivos CSV</label><input id="if" type="file" accept=".csv,text/csv" multiple><div class="prog" style="margin-top:14px"><i id="ip" style="width:${IMP.pct}%"></i></div><p id="im" class="note">${h(IMP.msg)}</p></section>
+  <label for="if">Archivos: CSV de selección y/o Excel de ruta (route_….xlsx)</label><input id="if" type="file" accept=".csv,text/csv,.xlsx,.xls" multiple>
+  <p class="note">El Excel de ruta trae el chofer, el destinatario y los Entregados de esa ruta: se cierran solos. Como trae una sola ruta, no cuenta como "todos los abiertos". El PDF de ruta no hace falta: trae lo mismo que el Excel.</p><div class="prog" style="margin-top:14px"><i id="ip" style="width:${IMP.pct}%"></i></div><p id="im" class="note">${h(IMP.msg)}</p></section>
   ${ST.ultImp ? `<p class="note">Última importación ${hora(ST.ultImp.ts)} por ${h(ST.ultImp.usuario)}: ${ST.ultImp.nuevos} nuevos, ${ST.ultImp.actualizados} actualizados, ${ST.ultImp.cambios_estado} cambios de estado${ST.ultImp.completo ? `, ${ST.ultImp.salieron} pasaron a Confirmar` : ''}.</p>` : ''}`;
 }
 function vExportar() { return `<h1>Exportar</h1><section class="panel"><p>Descargá los envíos cargados (abiertos y movidos en los últimos 14 días) como CSV para Excel o Google Sheets.</p><button id="xdl">Descargar CSV</button></section>` }
@@ -694,7 +738,7 @@ function render() {
   if (!SES || RECOVERY) { if (!$('#lf') && !$('#pf2') && !$('#rcv')) app.innerHTML = loginView(); return }
   if (!ME) { app.innerHTML = '<main><h1>Operaciones</h1><p class="note">Cargando tus datos…</p></main>'; return }
   groups();
-  const V = staff() ? { inicio: vInicio, envios: vEnvios, confirmar: vConfirmar, recordatorios: vRecordar, cierre: vCierre, reclamos: vReclamos, 'nuevo-reclamo': vNuevoReclamo, ticket: vTicket, equipo: vEquipo, devoluciones: vDevoluciones, particulares: vParticulares, movimientos: vMov, mas: vMas, cuenta: vCuenta, usuarios: vUsuarios, responsables: vResp, reglas: vReglas, importar: vImportar, exportar: vExportar }
+  const V = staff() ? { inicio: vInicio, envios: vEnvios, etiquetas: vEtiquetas, confirmar: vConfirmar, recordatorios: vRecordar, cierre: vCierre, reclamos: vReclamos, 'nuevo-reclamo': vNuevoReclamo, ticket: vTicket, equipo: vEquipo, devoluciones: vDevoluciones, particulares: vParticulares, movimientos: vMov, mas: vMas, cuenta: vCuenta, usuarios: vUsuarios, responsables: vResp, reglas: vReglas, importar: vImportar, exportar: vExportar }
                     : { inicio: vInicio, envios: vEnvios, reclamos: vReclamos, 'nuevo-reclamo': vNuevoReclamo, ticket: vTicket, mas: vMas, cuenta: vCuenta };
   const fn = V[VIEW] || vInicio;
   const y = scrollY, a = document.activeElement, fid = a?.id, pos = a?.selectionStart, dy = document.querySelector('.cajon>div')?.scrollTop;
@@ -703,8 +747,8 @@ function render() {
   if (fid && ['fq', 'mq', 'tq', 'bq', 'cq'].includes(fid)) { const el = document.getElementById(fid); if (el) { el.focus(); try { el.setSelectionRange(pos, pos) } catch (e) {} } }
 }
 let PEND = false;
-function soft() { const a = document.activeElement; if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.closest('main,.cajon,.login') && !['fq', 'mq', 'tq', 'bq', 'cq'].includes(a.id)) { PEND = true; return } if (FOTOS.length && (VIEW === 'ticket' || VIEW === 'nuevo-reclamo')) { PEND = true; return } if (JF.length) { PEND = true; return } render() }
-document.addEventListener('focusout', () => { if (PEND) setTimeout(() => { const a = document.activeElement; if (!(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) && !FOTOS.length && !JF.length) { PEND = false; render() } }, 150) });
+function soft() { const a = document.activeElement; if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.closest('main,.cajon,.login') && !['fq', 'mq', 'tq', 'bq', 'cq'].includes(a.id)) { PEND = true; return } if (FOTOS.length && (VIEW === 'ticket' || VIEW === 'nuevo-reclamo')) { PEND = true; return } if (JF.length || (VIEW === 'etiquetas' && ET.length)) { PEND = true; return } render() }
+document.addEventListener('focusout', () => { if (PEND) setTimeout(() => { const a = document.activeElement; if (!(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) && !FOTOS.length && !JF.length && !(VIEW === 'etiquetas' && ET.length)) { PEND = false; render() } }, 150) });
 function irA(link) { if (!link) return; if (location.hash === link) route(true); else location.hash = link }
 function route(nav) {
   const [v, p] = (location.hash.slice(1) || 'inicio').split('/'); const prev = VIEW; VIEW = v; PARAM = p ? decodeURIComponent(p) : ''; DLG = null; if (nav) NOTIFS = false;
@@ -726,16 +770,29 @@ function parseCSV(t) {
   if (f || row.length) { row.push(f); rows.push(row) } const hd = rows.shift() || []; return rows.map(r => Object.fromEntries(hd.map((k, i) => [k.trim(), (r[i] || '').trim()])));
 }
 const setImp = (pct, msg, bar = '#ip', txt = '#im') => { IMP = { pct, msg }; const b = $(bar), m = $(txt); if (b) b.style.width = pct + '%'; if (m) m.textContent = msg };
+// Excel de ruta de Cardinal (route_….xlsx) → mismas columnas que el CSV de selección
+async function leerImp(f) {
+  if (/\.pdf$/i.test(f.name)) throw new Error(`"${f.name}" es el PDF de ruta: subí el Excel de ruta (route_….xlsx), que trae lo mismo y más.`);
+  if (!/\.xlsx?$/i.test(f.name)) return { ruta: false, rows: parseCSV(await f.text()) };
+  if (!window.XLSX) throw new Error('No cargó el lector de Excel. Recargá la página.');
+  const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }), ws = wb.Sheets[wb.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false });
+  if (!rows.length || !('Int. ID' in rows[0])) throw new Error(`"${f.name}" no parece un Excel de ruta de Cardinal (no tiene la columna "Int. ID").`);
+  const t = v => String(v ?? '').trim();
+  return { ruta: true, rows: rows.map(r => ({ entrega: t(r['Fecha']), internalID: t(r['Int. ID']), externalID: t(r['Ext. ID']), client: t(r['Cliente']), tipo: t(r['Tipo Orden']), chofer: t(r['Chofer']), address: t(r['Destino']), town: t(r['Localidad']), CP: t(r['CP']), status: t(r['Estado']), destinatario: t(r['Nombre']) })) };
+}
 async function importFiles(files) {
-  const completo = !!$('#icomp')?.checked; files.sort((a, b) => a.name.localeCompare(b.name));
-  const map = new Map(); let total = 0; for (const f of files) for (const r of parseCSV(await f.text())) { total++; if (r.internalID) map.set(r.internalID, r) }
+  let completo = !!$('#icomp')?.checked; files.sort((a, b) => a.name.localeCompare(b.name));
+  const map = new Map(); let total = 0, rutas = 0;
+  for (const f of files) { let r0; try { r0 = await leerImp(f) } catch (e) { setImp(0, e.message); return } if (r0.ruta) rutas++; for (const r of r0.rows) { total++; if (r.internalID) map.set(r.internalID, r) } }
+  if (rutas) completo = false;
   const rows = [...map.values()]; if (!rows.length) { setImp(0, 'No encontré filas con internalID en esos archivos.'); return }
   setImp(2, 'Preparando…');
   const { data: imp, error } = await sb.rpc('iniciar_importacion', { p_archivos: files.map(f => f.name), p_completo: completo }); if (error) { setImp(0, errMsg(error)); return }
   for (let i = 0; i < rows.length; i += 300) { const { error: e2 } = await sb.rpc('importar_lote', { p_imp: imp, p_filas: rows.slice(i, i + 300) }); if (e2) { setImp(IMP.pct, 'Error: ' + errMsg(e2) + '. Podés volver a importar: no duplica.'); return } setImp(Math.round(5 + 90 * Math.min(rows.length, i + 300) / rows.length), `Guardando ${Math.min(rows.length, i + 300)} de ${rows.length}…`) }
   const { data: fin, error: e3 } = await sb.rpc('finalizar_importacion', { p_imp: imp }); if (e3) { setImp(95, 'Error al terminar: ' + errMsg(e3)); return }
   await loadAll();
-  setImp(100, `Listo: ${fin.nuevos} nuevos y ${fin.actualizados} actualizados (${fin.cambios_estado} cambiaron de estado en Cardinal). ${fin.ignorados} cerrados que no seguíamos no se cargaron.${fin.unificados ? ` ${fin.unificados} se unieron con fichas anteriores.` : ''}${fin.completo ? ` ${fin.salieron} abiertos no vinieron: pasaron a Confirmar.` : ''}${total - rows.length ? ` ${total - rows.length} filas repetidas entre archivos se unificaron.` : ''}`);
+  setImp(100, `${rutas ? `Excel de ruta (${rutas}): no se buscó qué faltó, porque una ruta no trae todos los abiertos. ` : ''}Listo: ${fin.nuevos} nuevos y ${fin.actualizados} actualizados (${fin.cambios_estado} cambiaron de estado en Cardinal). ${fin.ignorados} cerrados que no seguíamos no se cargaron.${fin.unificados ? ` ${fin.unificados} se unieron con fichas anteriores.` : ''}${fin.completo ? ` ${fin.salieron} abiertos no vinieron: pasaron a Confirmar.` : ''}${total - rows.length ? ` ${total - rows.length} filas repetidas entre archivos se unificaron.` : ''}`);
   render();
 }
 
@@ -777,7 +834,7 @@ document.addEventListener('click', async ev => {
   if (ev.target.id === 'cajon') { DLG = null; render(); return }
   if (ev.target.classList?.contains('visor')) { ev.target.remove(); return }
   if (NOTIFS && !ev.target.closest('.notifs,#bell')) { NOTIFS = false; render() }
-  const t = ev.target.closest('[data-notif],[data-pw],[data-lmode],[data-res],[data-open],[data-copy],[data-cat],[data-resp],[data-gest],[data-toggle],[data-redit],[data-rdel],[data-gedit],[data-gdel],[data-hecha],[data-reabrir],[data-tk],[data-ver],[data-reclamar],[data-jm],[data-lotiene],[data-avisar],[data-rc],[data-reptel],[data-repedit],[data-repdel],button,a'); if (!t) return;
+  const t = ev.target.closest('[data-notif],[data-pw],[data-lmode],[data-res],[data-open],[data-copy],[data-cat],[data-resp],[data-gest],[data-toggle],[data-redit],[data-rdel],[data-gedit],[data-gdel],[data-hecha],[data-reabrir],[data-tk],[data-ver],[data-reclamar],[data-etdel],[data-jm],[data-lotiene],[data-avisar],[data-rc],[data-reptel],[data-repedit],[data-repdel],button,a'); if (!t) return;
   if (t.id === 'out') { await sb.auth.signOut(); return }
   if (t.id === 'bell') { NOTIFS = !NOTIFS; render(); return }
   if (t.dataset.notif) { const n = ST.notifs.find(x => String(x.id) === t.dataset.notif); NOTIFS = false; if (n && !n.leida) marcarLeidas([n.id]); return }
@@ -805,6 +862,13 @@ document.addEventListener('click', async ev => {
       toast(`${data} envío(s): ${JM[0]}. Quedó en la auditoría.`); SEL.clear(); JM = null; JF = []; JN = ''; await refrescar(ids); render() }
     catch (e) { const er = $('#jerr'); if (er) er.textContent = 'No se pudo guardar: ' + errMsg(e); t.disabled = false; t.textContent = 'Confirmar' } return }
   if (t.dataset.rc) { RC.ver = t.dataset.rc; render(); return }
+  if (t.dataset.etdel) { ET.splice(+t.dataset.etdel, 1); render(); return }
+  if (t.id === 'etclr') { ET = []; render(); return }
+  if (t.id === 'etgo') { ETG.guardando = true; render(); const ids = []; let ok = 0, mal = 0;
+    for (const it of ET) { if (it.estado === 'guardado' || !it.ref) continue; const r = refEt(it); const e = envioDeEt(it); if (!r.id && !e) continue;
+      try { const [foto] = await subirEvid([it.file]); const { data, error } = await sb.rpc('agregar_etiqueta', { p_id: e ? e.id : r.id, p_ext: r.ext || it.ext || '', p_foto: foto, p_firma: it.firma || ETG.firma, p_en_depo: ETG.depo, p_nota: '' }); if (error) throw error;
+        it.estado = 'guardado'; it.envio = data.id; ids.push(data.id); ok++ } catch (er) { it.estado = 'error'; it.msg = errMsg(er); mal++ } }
+    ETG.guardando = false; if (ids.length) await refrescar(ids); toast(`${ok} foto(s) guardada(s) en su envío${mal ? `, ${mal} con error` : ''}.`); render(); return }
   if (t.dataset.reptel) { ev.preventDefault(); RC.ver = 'rep'; if (VIEW !== 'recordatorios') { location.hash = 'recordatorios'; await new Promise(r => setTimeout(r, 50)) } else render(); const n = $('#rpn'); if (n) { const r = repDe(t.dataset.reptel); n.value = r?.nombre || t.dataset.reptel; $('#rpt').value = r?.tel || ''; $('#rpa').value = (r?.alias || []).join(', '); if (r) $('#repf').dataset.id = r.id; $('#repsec').scrollIntoView({ block: 'start' }); $('#rpt').focus() } return }
   if (t.dataset.repedit) { const r = ST.reps.find(x => String(x.id) === t.dataset.repedit); $('#rpn').value = r.nombre; $('#rpt').value = r.tel || ''; $('#rpa').value = (r.alias || []).join(', '); $('#repf').dataset.id = r.id; $('#repsec').scrollIntoView({ block: 'start' }); return }
   if (t.dataset.repdel) { if (t.textContent !== '¿Seguro?') { t.textContent = '¿Seguro?'; return } const { error } = await sb.from('repartidores').delete().eq('id', t.dataset.repdel); if (error) toast(errMsg(error), 1); const { data } = await sb.from('repartidores').select('*').order('nombre'); ST.reps = data || []; render(); return }
@@ -857,6 +921,8 @@ document.addEventListener('change', async ev => {
   if (t.id === 'ur') { const w = $('#ucw'); if (w) w.hidden = t.value !== 'cliente' }
   if (t.id === 'xfile' && t.files.length) { const cli = val('xcli'); if (!cli) { $('#xe').textContent = 'Primero escribí de qué cliente es el Excel.'; t.value = ''; return } leerExcel(t.files[0], cli); t.value = '' }
   if (t.id === 'if' && t.files.length) { importFiles([...t.files]); t.value = '' }
+  if (t.id === 'etin' && t.files.length) { agregarEtiquetas(t.files); t.value = '' }
+  if (t.id === 'etdepo') { ETG.depo = t.checked }
   if ((t.id === 'nfo' || t.id === 'mfo') && t.files.length) { FOTOS = FOTOS.concat([...t.files]).slice(0, 8); const box = $(t.id === 'nfo' ? '#nprev' : '#mprev'); if (box) box.innerHTML = FOTOS.map(f => `<img src="${URL.createObjectURL(f)}" alt="">`).join(''); t.value = '' }
 });
 let qt; document.addEventListener('input', ev => {
@@ -865,6 +931,9 @@ let qt; document.addEventListener('input', ev => {
   if (id === 'tq') { clearTimeout(qt); qt = setTimeout(() => { TK.q = ev.target.value; render() }, 250) }
   if (id === 'cq') { clearTimeout(qt); qt = setTimeout(() => { CF.q = ev.target.value; render() }, 250) }
   if (id === 'jn') JN = ev.target.value;
+  if (id === 'etfirma') ETG.firma = ev.target.value;
+  if (ev.target.dataset.etfirma) ET[+ev.target.dataset.etfirma].firma = ev.target.value;
+  if (ev.target.dataset.etref) { const it = ET[+ev.target.dataset.etref]; it.ref = ev.target.value.trim(); if (it.estado === 'sin' || it.estado === 'ok') it.estado = it.ref ? 'mano' : 'sin'; clearTimeout(qt); qt = setTimeout(() => { const pos = ev.target.selectionStart, idf = ev.target.id; render(); const n = $('#' + idf); if (n) { n.focus(); n.setSelectionRange(pos, pos) } }, 500) }
   if (id === 'ct' && BOX) { const l = wa(ev.target.value, pwMsg(BOX)); const a = $('#cwa'); if (a) { a.href = l || '#'; a.style.opacity = l ? 1 : .5 } }
 });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { if (document.querySelector('.visor')) document.querySelector('.visor').remove(); else if (NOTIFS) { NOTIFS = false; render() } else if (DLG) { DLG = null; render() } } if (ev.key === 'Enter' && ev.target.id === 'mq') { M.q = ev.target.value; loadMovs() } });

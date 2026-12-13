@@ -350,7 +350,9 @@ begin
     continue when vid = '';
     vest := trim(coalesce(f->>'status',''));
     vtipo := trim(coalesce(f->>'tipo',''));
-    begin vf := to_date(f->>'entrega','DD/MM/YY'); exception when others then vf := null; end;
+    -- acepta 12/12/26 (CSV de selección) y 12/12/2026 10:00:41 (Excel de ruta)
+    v := split_part(trim(coalesce(f->>'entrega','')),' ',1);
+    begin vf := to_date(v, case when length(v) = 10 then 'DD/MM/YYYY' else 'DD/MM/YY' end); exception when others then vf := null; end;
     select * into cur from envios where id = vid;
     if not found then
       -- un envío cerrado (ej. Entregado normal) que no estábamos siguiendo: no se carga
@@ -362,12 +364,12 @@ begin
            or (e.grupo_key is not null and e.grupo_key = public.clave_destino(f->>'address')))
         order by e.creado limit 1;
       insert into envios(id, ext, fecha, cliente, tipo, chofer, dir, loc, cp, estado, origen, visto_cardinal,
-                         asignado, asignado_en, comprador, fotos, nota, resultado, unificado_de)
+                         asignado, asignado_en, comprador, fotos, nota, resultado, unificado_de, destinatario)
       values (vid, coalesce(f->>'externalID',''), vf, trim(coalesce(f->>'client','')), vtipo, trim(coalesce(f->>'chofer','')),
               coalesce(f->>'address',''), coalesce(f->>'town',''), coalesce(f->>'CP',''), vest,
               case when et.id is null then array['cardinal'] else array['cardinal','etiqueta'] end, imp.ts,
               coalesce(et.asignado,''), et.asignado_en, coalesce(et.comprador,''), coalesce(et.fotos,'{}'), coalesce(et.nota,''),
-              coalesce(et.resultado,''), et.id);
+              coalesce(et.resultado,''), et.id, coalesce(f->>'destinatario',''));
       n_new := n_new + 1;
       if et.id is not null then
         update reclamos set envio_id = vid where envio_id = et.id;
@@ -388,6 +390,7 @@ begin
         dir     = coalesce(nullif(f->>'address',''), dir),
         loc     = coalesce(nullif(f->>'town',''), loc),
         cp      = coalesce(nullif(f->>'CP',''), cp),
+        destinatario = coalesce(nullif(f->>'destinatario',''), destinatario),
         estado  = coalesce(nullif(vest,''), estado),
         origen  = case when 'cardinal' = any(origen) then origen else origen || 'cardinal'::text end,
         visto_cardinal = imp.ts
@@ -1146,3 +1149,48 @@ do $$ begin
   perform set_config('app.origen','sistema', true);
   update public.envios set estado = estado where abierto or categoria = 'Salió de Cardinal: verificar' or resultado in ('Ingresó a depo','Recuperado en depo','En depo');
 end $$;
+
+-- =====================================================================
+--  v4: fotos de etiquetas en tanda (el QR trae el ID de Cardinal)
+-- =====================================================================
+-- Pega la foto al envío (por ID de Cardinal o por ID externo). Si no está en el sistema, crea la ficha con ese ID
+-- y cuando llegue en un export de Cardinal se completa sola. La firma escrita a mano (GE, Garano, Iván…) es la
+-- marca del depósito: queda anotada. Si se marca "está en el depósito", la foto es la justificación.
+create or replace function public.agregar_etiqueta(p_id text, p_ext text, p_foto text, p_firma text default '', p_en_depo boolean default false, p_nota text default '')
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare vid text := regexp_replace(coalesce(p_id,''),'[^A-Za-z0-9_.~:@+-]','','g'); vext text := trim(coalesce(p_ext,''));
+        e envios; nuevo boolean := false; n int; txt text;
+begin
+  if not public.es_staff() then raise exception 'Solo el equipo de operaciones puede hacer esto'; end if;
+  if vid = '' and vext = '' then raise exception 'Falta el ID de Cardinal o el número externo'; end if;
+  if coalesce(p_foto,'') = '' then raise exception 'Falta la foto'; end if;
+  perform set_config('app.origen','etiqueta', true);
+  if vid <> '' then select * into e from envios where id = vid; end if;
+  if e.id is null and vext <> '' then
+    select count(*) into n from envios where public.digitos(ext) = public.digitos(vext) and length(public.digitos(vext)) >= 4;
+    if n = 1 then select * into e from envios where public.digitos(ext) = public.digitos(vext); end if;
+    if n > 1 and vid = '' then raise exception 'Hay % envíos con el número externo %: escribí el ID de Cardinal', n, vext; end if;
+  end if;
+  if e.id is null then
+    if vid = '' then vid := 'ET-' || to_char(now(),'YYMMDDHH24MISS') || '-' || substr(md5(random()::text),1,4); end if;
+    insert into envios(id, ext, estado, origen) values (vid, vext, 'Sin Cardinal', array['etiqueta']) returning * into e;
+    nuevo := true;
+  end if;
+  update envios set fotos = fotos || p_foto, con_foto = true,
+         resultado = case when p_en_depo then 'Ingresó a depo' else resultado end,
+         gestion_ts = case when p_en_depo then now() else gestion_ts end,
+         gestion_por = case when p_en_depo then public.mi_nombre() else gestion_por end,
+         gestion_tipo = case when p_en_depo then 'manual' else gestion_tipo end,
+         confirmado = case when p_en_depo then now() else confirmado end,
+         confirmado_por = case when p_en_depo then public.mi_nombre() else confirmado_por end
+   where id = e.id;
+  txt := concat_ws('. ', 'Foto de la etiqueta', case when coalesce(trim(p_firma),'') <> '' then 'Firma del depósito: ' || trim(p_firma) end, nullif(trim(coalesce(p_nota,'')),''));
+  insert into evidencias(envio_id, usuario, motivo, nota, fotos)
+  values (e.id, public.mi_nombre(), case when p_en_depo then 'Está en el depósito' else 'Foto de etiqueta' end, txt, array[p_foto]);
+  if coalesce(trim(p_firma),'') <> '' then
+    insert into eventos(envio_id, usuario, origen, texto) values (e.id, public.mi_nombre(), 'etiqueta', 'La etiqueta tiene la firma del depósito: ' || trim(p_firma));
+  end if;
+  return jsonb_build_object('id', e.id, 'nuevo', nuevo);
+end $$;
+grant execute on function public.agregar_etiqueta(text,text,text,text,boolean,text) to authenticated;
+revoke execute on function public.agregar_etiqueta(text,text,text,text,boolean,text) from anon, public;

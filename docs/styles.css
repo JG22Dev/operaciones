@@ -206,3 +206,8 @@ ul.mini{margin:0 0 8px;padding-left:18px;font-size:14px}ul.mini li{margin:3px 0}
 .lista a.fila-link>svg{width:20px;height:20px;flex:none;margin-top:3px;color:var(--gris)}
 @media(min-width:901px){.solo-movil{display:none}}
 .just .chips button{text-align:left}
+/* ---------- v4: fotos de etiquetas ---------- */
+.etgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+.etq{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:start;margin:0}
+.etq img{width:120px;height:160px;object-fit:cover;border-radius:var(--r1);cursor:zoom-in;background:var(--papel)}
+@media(max-width:420px){.etgrid{grid-template-columns:1fr}.etq{grid-template-columns:90px minmax(0,1fr)}.etq img{width:90px;height:120px}}

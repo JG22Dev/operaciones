@@ -47,6 +47,21 @@ Para todo el equipo de operaciones: Javier, Ana, Adri y Nicole. Explica qué hay
 
 > Podés importar las veces que quieras: no duplica, y lo que cargó el equipo no se pisa.
 
+### Excel de ruta
+
+Además del CSV, en **Importar Cardinal** podés subir el **Excel de ruta** (route_….xlsx). Asigna el chofer, guarda el nombre del destinatario y cierra solos los Entregados de esa ruta. Como trae una sola ruta, no se usa para ver qué faltó. El **PDF de ruta** no hace falta: trae lo mismo que el Excel.
+
+### Fotos de etiquetas
+
+1. **Envíos → Subir fotos de etiquetas** (o Más → Fotos de etiquetas).
+2. Elegí varias fotos juntas. La app lee el **código QR** de cada etiqueta, que trae el ID de Cardinal.
+3. Si alguna no se lee (por ejemplo, una hoja impresa sin QR), escribí el número que figura como **"Orden"** o el número externo.
+4. Si tienen la **firma del depósito** (GE, Garano, Iván…), escribila arriba para todas, o en cada foto.
+5. Tildá **"Están en el depósito ahora"** solo si los paquetes están ahí: los marca "Ingresó a depo" con la foto como prueba.
+6. Tocá **Guardar**. La foto queda en la ficha de cada envío, en **Justificaciones**.
+
+Si un ID todavía no está en el sistema, se crea la ficha y se completa sola cuando venga en un export de Cardinal.
+
 ### Confirmar lo que se cerró en Cardinal
 
 Todo lo que estaba abierto y no vino en el export aparece en **Confirmar**. Cada uno trae una pista:

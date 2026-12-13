@@ -12,6 +12,7 @@ Sistema de operaciones del equipo: seguimiento de envíos, reclamos con fotos, p
 | **Envíos** | Seguimiento de cada envío con "¿Qué pasó?", historial y **quién lo tiene**: lo confirmado por el equipo, el chofer de Cardinal o, si no hay, el **jefe de zona sugerido** por la localidad (con su Nodo y los cambios de los sábados). |
 | **Confirmar** | Lo que estaba abierto y **no vino en el export de abiertos** de Cardinal (allá ya se entregó o se devolvió). Se confirma uno por uno o en lote, con un porqué y, si hay, una foto. Te lo recuerda todos los días y avisa al admin a los 3 días. |
 | **Recordatorios** | Un solo WhatsApp por repartidor con lo que no entregó, o por jefe de zona con todo lo de su zona. Queda anotado en cada envío. |
+| **Fotos de etiquetas** | Se suben varias juntas: lee el QR de cada una (trae el ID de Cardinal) y pega la foto en su envío. También se puede importar el **Excel de ruta**. |
 | **Cierre del día** | Lo que falta antes de irte y el pase de turno armado solo. |
 | **Reclamos** | Tickets con fotos. Los cargan ustedes (lo que llega por WhatsApp) y los **clientes externos** desde su usuario. Estados: Nuevo, En curso, Esperando respuesta, Resuelto, Cerrado. Notas internas que el cliente no ve. |
 | **Equipo** | **Pase de turno** ("Adri, me faltó esto; yo hice esto") que guarda una foto de los números del momento, y **tareas** con responsable y fecha. Cada línea de "qué falta" puede quedar como tarea. |
@@ -133,6 +134,10 @@ Si ya tenías la versión 2 andando, son tres pasos:
 1. **Base de datos:** SQL Editor → New query → pegá **todo** `supabase/schema.sql` → **Run**. Tiene que decir *Success*. No borra nada.
 2. **Jefes de zona:** pegá `supabase/responsables.sql` → **Run**. Agrega las zonas de los sábados que estaban en la planilla.
 3. **La web:** subí los cambios a GitHub (comandos en "Subir a GitHub"). En un par de minutos se actualiza sola. Si en el celular ves la versión vieja, cerrá la app y abrila de nuevo.
+
+## Empezar de cero
+
+`supabase/borrar_datos.sql` borra todos los datos (envíos, movimientos, reclamos, tareas, pases, notificaciones) y deja los usuarios, los jefes de zona, las reglas y los repartidores. Se pega en SQL Editor → Run. Las fotos se borran a mano en Storage → adjuntos. **No se puede deshacer.**
 
 ## Uso diario (resumen)
 
