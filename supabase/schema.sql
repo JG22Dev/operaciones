@@ -176,6 +176,10 @@ begin
   elsif new.abierto and new.resultado = 'Lista para devolver' then
     new.categoria := 'Lista para devolver';
     new.accion := 'Espera que la tienda la retire o que se la lleven';
+  elsif new.abierto and new.resultado = 'Sigue en la tienda' then
+    -- el equipo confirmó que el paquete no salió de la tienda: en espera hasta que Cardinal cambie de estado
+    new.abierto := false; new.categoria := 'En espera: no nos llegó';
+    new.accion := 'Sigue en la tienda: vuelve solo cuando Cardinal lo pase a otro estado';
   end if;
   if public.resultado_cierra(new.resultado) and new.abierto then
     new.abierto := false; new.categoria := 'Cerrado'; new.accion := '';
@@ -260,7 +264,7 @@ begin
   if not public.es_staff() then raise exception 'Solo el equipo de operaciones puede hacer esto'; end if;
   select * into e from envios where id = p_envio for update;
   if not found then raise exception 'No existe el envío %', p_envio; end if;
-  if (public.resultado_cierra(p_resultado) or p_resultado in ('Ingresó a depo','Recuperado en depo','Lista para devolver'))
+  if (public.resultado_cierra(p_resultado) or p_resultado in ('Ingresó a depo','Recuperado en depo','Lista para devolver','Sigue en la tienda'))
      and coalesce(p_resultado,'') is distinct from coalesce(e.resultado,'')
      and coalesce(trim(p_texto),'') = '' and nf = 0 then
     raise exception 'Para marcarlo como "%" escribí por qué o subí una foto. Queda en la auditoría.', p_resultado;
@@ -433,7 +437,8 @@ declare n int;
 begin
   if not public.es_admin() then raise exception 'Solo administradores'; end if;
   perform set_config('app.origen','sistema', true);
-  update envios set estado = estado where abierto or categoria = 'Estado nuevo: revisar' or actualizado > now() - interval '30 days';
+  update envios set estado = estado where abierto or categoria = 'Estado nuevo: revisar' or actualizado > now() - interval '30 days'
+     or (not abierto and not public.resultado_cierra(resultado) and estado not in ('Entregado','Devuelto'));
   get diagnostics n = row_count; return n;
 end $$;
 
@@ -1222,3 +1227,207 @@ begin
 end $$;
 grant execute on function public.agregar_etiqueta(text,text,text,text,boolean,text) to authenticated;
 revoke execute on function public.agregar_etiqueta(text,text,text,text,boolean,text) from anon, public;
+
+-- =====================================================================
+-- v5: importar sin pisar lo más nuevo
+-- Cada archivo de Cardinal tiene una hora de exportación. Un dato de Cardinal
+-- solo reemplaza a otro más viejo, y nunca a una gestión del equipo hecha después.
+-- Lo que choca queda "Para revisar" con la explicación.
+-- =====================================================================
+alter table public.importaciones add column if not exists exportado timestamptz;
+alter table public.importaciones add column if not exists viejos int default 0;   -- filas que no se usaron porque ya había algo más nuevo
+alter table public.importaciones add column if not exists choques int default 0;
+-- v6: estados "en espera" (no se siguen hasta que cambian), por ejemplo API
+alter table public.importaciones add column if not exists en_espera int default 0;
+alter table public.reglas add column if not exists seguir boolean not null default true;  -- false = en espera: no se carga ni se sigue
+-- API: la tienda cargó el pedido pero el paquete todavía no nos llegó. Se cambia una sola vez (si la regla sigue como venía).
+update public.reglas set seguir = false, abierto = false, categoria = 'En espera: no nos llegó',
+       accion = 'No se sigue hasta que Cardinal lo pase a otro estado'
+ where estado = 'API' and tipo = '*' and categoria = 'No salió del depósito' and seguir;
+-- En Proceso: puede estar en el depo o no haber salido de la tienda (una sola vez, si sigue como venía)
+update public.reglas set categoria = 'No salió (del depo o de la tienda)',
+       accion = 'Buscarlo en el depo. Si no está, puede que no haya salido de la tienda: confirmalo y marcá "Sigue en la tienda"'
+ where estado = 'En Proceso' and tipo = '*' and accion = 'Ubicar el paquete en el depo y asignar chofer';  -- filas que quedaron para revisar
+update public.importaciones set exportado = ts where exportado is null;
+alter table public.envios add column if not exists cardinal_ts timestamptz;      -- hora de exportación del dato de Cardinal que tenemos
+alter table public.envios add column if not exists revisar text not null default '';
+update public.envios set cardinal_ts = visto_cardinal where cardinal_ts is null and visto_cardinal is not null;
+
+-- cuando alguien gestiona o confirma el envío, el aviso de choque ya se atendió
+create or replace function public.envios_limpiar_revisar() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.revisar <> '' and new.revisar = old.revisar
+     and (new.gestion_ts is distinct from old.gestion_ts or new.confirmado is distinct from old.confirmado) then
+    new.revisar := '';
+  end if;
+  return new;
+end $$;
+drop trigger if exists t_envios_limpiar_revisar on public.envios;
+create trigger t_envios_limpiar_revisar before update on public.envios
+  for each row execute function public.envios_limpiar_revisar();
+
+create or replace function public.hora_ar(t timestamptz) returns text
+language sql immutable as $$ select to_char(t at time zone 'America/Argentina/Buenos_Aires', 'DD/MM HH24:MI') $$;
+
+drop function if exists public.iniciar_importacion(text[], boolean);
+create or replace function public.iniciar_importacion(p_archivos text[], p_completo boolean, p_exportado timestamptz default null) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare otra importaciones; nid bigint; ex timestamptz := least(coalesce(p_exportado, now()), now());
+begin
+  if not public.es_staff() then raise exception 'Solo el equipo de operaciones puede hacer esto'; end if;
+  perform pg_advisory_xact_lock(424242);
+  select * into otra from importaciones where not terminado and ts > now() - interval '10 minutes' order by ts desc limit 1;
+  if found and otra.usuario <> public.mi_nombre() then raise exception 'Otra persona (%) está importando ahora mismo. Esperá un par de minutos.', otra.usuario; end if;
+  if found then update importaciones set terminado = true where id = otra.id; end if;
+  insert into importaciones(usuario, archivos, completo, exportado) values (public.mi_nombre(), p_archivos, p_completo, ex) returning id into nid;
+  return nid;
+end $$;
+
+-- antes de importar: ¿hay algo más nuevo que este archivo?
+create or replace function public.antes_de_importar(p_exportado timestamptz) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare u importaciones; g int; quien text[];
+begin
+  if not public.es_staff() then raise exception 'Solo el equipo de operaciones puede hacer esto'; end if;
+  select * into u from importaciones where terminado order by exportado desc nulls last limit 1;
+  select count(*), array_agg(distinct p) into g, quien from (
+    select id, coalesce(case when confirmado > coalesce(gestion_ts, '-infinity') then confirmado_por else gestion_por end, '') p
+      from envios where greatest(gestion_ts, confirmado) > p_exportado) x;
+  return jsonb_build_object('ult_exportado', u.exportado, 'ult_usuario', u.usuario, 'ult_ts', u.ts,
+                            'gestiones', g, 'quienes', coalesce(array_remove(quien, ''), '{}'));
+end $$;
+
+create or replace function public.importar_lote(p_imp bigint, p_filas jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare imp importaciones; f jsonb; cur envios; et envios; vid text; vest text; vtipo text; vf date; ex timestamptz;
+        regla_abierto boolean; regla_seguir boolean; n_esp int := 0; n_new int := 0; n_up int := 0; n_chg int := 0; n_ign int := 0; n_un int := 0; n_old int := 0; n_rev int := 0;
+        v text; vg timestamptz; vquien text; vrev text; vnuevo_est text;
+begin
+  if not public.es_staff() then raise exception 'Solo el equipo de operaciones puede hacer esto'; end if;
+  select * into imp from importaciones where id = p_imp and not terminado;
+  if not found then raise exception 'Importación % no existe o ya terminó', p_imp; end if;
+  ex := coalesce(imp.exportado, imp.ts);
+  perform set_config('app.origen','cardinal', true);
+  for f in select * from jsonb_array_elements(p_filas) loop
+    vid := regexp_replace(coalesce(f->>'internalID',''),'[^A-Za-z0-9_.~:@+-]','','g');
+    continue when vid = '';
+    vest := trim(coalesce(f->>'status',''));
+    vtipo := trim(coalesce(f->>'tipo',''));
+    v := split_part(trim(coalesce(f->>'entrega','')),' ',1);
+    begin vf := to_date(v, case when length(v) = 10 then 'DD/MM/YYYY' else 'DD/MM/YY' end); exception when others then vf := null; end;
+    select * into cur from envios where id = vid;
+    if not found then
+      select r.abierto, r.seguir into regla_abierto, regla_seguir from reglas r where r.estado = vest and (r.tipo = vtipo or r.tipo = '*') order by (r.tipo='*') limit 1;
+      -- cerrado que no seguíamos, o en espera (ej. API: la tienda lo cargó pero no nos llegó): no se carga
+      if found and not regla_abierto then if regla_seguir then n_ign := n_ign + 1; else n_esp := n_esp + 1; end if; continue; end if;
+      select * into et from envios e where e.id like 'ET-%' and (
+              (length(public.digitos(e.ext)) > 5 and public.digitos(e.ext) = public.digitos(f->>'externalID'))
+           or (e.grupo_key is not null and e.grupo_key = public.clave_destino(f->>'address')))
+        order by e.creado limit 1;
+      insert into envios(id, ext, fecha, cliente, tipo, chofer, dir, loc, cp, estado, origen, visto_cardinal, cardinal_ts,
+                         asignado, asignado_en, comprador, fotos, nota, resultado, unificado_de, destinatario)
+      values (vid, coalesce(f->>'externalID',''), vf, trim(coalesce(f->>'client','')), vtipo, trim(coalesce(f->>'chofer','')),
+              coalesce(f->>'address',''), coalesce(f->>'town',''), coalesce(f->>'CP',''), vest,
+              case when et.id is null then array['cardinal'] else array['cardinal','etiqueta'] end, ex, ex,
+              coalesce(et.asignado,''), et.asignado_en, coalesce(et.comprador,''), coalesce(et.fotos,'{}'), coalesce(et.nota,''),
+              coalesce(et.resultado,''), et.id, coalesce(f->>'destinatario',''));
+      n_new := n_new + 1;
+      if et.id is not null then
+        update reclamos set envio_id = vid where envio_id = et.id;
+        update eventos set envio_id = vid where envio_id = et.id;
+        delete from envios where id = et.id;
+        insert into eventos(envio_id, usuario, origen, texto) values (vid, public.mi_nombre(), 'unificado', 'Se unió con '||et.id||' (cargado antes por foto de etiqueta)');
+        n_un := n_un + 1;
+      end if;
+    else
+      -- 1) ya tenemos un dato de Cardinal más nuevo (otro importó un archivo posterior): esta fila no se usa
+      if cur.cardinal_ts is not null and ex < cur.cardinal_ts then n_old := n_old + 1; continue; end if;
+      vrev := cur.revisar; vnuevo_est := coalesce(nullif(vest,''), cur.estado);
+      vg := greatest(cur.gestion_ts, cur.confirmado);
+      vquien := coalesce(nullif(case when cur.confirmado > coalesce(cur.gestion_ts, '-infinity') then cur.confirmado_por else cur.gestion_por end, ''), 'alguien del equipo');
+      if vest <> '' and cur.estado is distinct from vest then
+        if vg is not null and vg > ex then
+          -- 2) el equipo lo gestionó después de que se exportó el archivo: se respeta la gestión
+          vnuevo_est := cur.estado;
+          vrev := format('El archivo de Cardinal (exportado %s) dice "%s", pero %s lo gestionó después (%s). No se cambió nada: fijate cuál está bien.',
+                         public.hora_ar(ex), vest, vquien, public.hora_ar(vg));
+        else
+          n_chg := n_chg + 1;
+          select r.abierto into regla_abierto from reglas r where r.estado = vest and (r.tipo = coalesce(nullif(vtipo,''), cur.tipo) or r.tipo = '*') order by (r.tipo='*') limit 1;
+          if public.resultado_cierra(cur.resultado) and coalesce(regla_abierto, true) then
+            -- 3) el equipo lo había cerrado y Cardinal, después, lo muestra en otro estado abierto
+            vrev := format('%s lo cerró como "%s" (%s), pero después Cardinal lo pasó a "%s" (archivo de %s). Fijate si volvió a salir.',
+                           vquien, cur.resultado, public.hora_ar(vg), vest, public.hora_ar(ex));
+          end if;
+        end if;
+      end if;
+      if vrev <> cur.revisar then
+        n_rev := n_rev + 1;
+        insert into eventos(envio_id, usuario, origen, texto) values (vid, public.mi_nombre(), 'cardinal', 'Para revisar: ' || vrev);
+      end if;
+      update envios set
+        ext     = coalesce(nullif(f->>'externalID',''), ext),
+        fecha   = coalesce(vf, fecha),
+        cliente = coalesce(nullif(trim(f->>'client'),''), cliente),
+        tipo    = coalesce(nullif(vtipo,''), tipo),
+        chofer  = coalesce(nullif(trim(f->>'chofer'),''), chofer),
+        dir     = coalesce(nullif(f->>'address',''), dir),
+        loc     = coalesce(nullif(f->>'town',''), loc),
+        cp      = coalesce(nullif(f->>'CP',''), cp),
+        destinatario = coalesce(nullif(f->>'destinatario',''), destinatario),
+        estado  = vnuevo_est,
+        revisar = vrev,
+        -- si estaba "Sigue en la tienda" y Cardinal cambió de estado, ya salió: vuelve a seguirse
+        resultado = case when cur.resultado = 'Sigue en la tienda' and vnuevo_est is distinct from cur.estado then '' else resultado end,
+        origen  = case when 'cardinal' = any(origen) then origen else origen || 'cardinal'::text end,
+        visto_cardinal = greatest(visto_cardinal, ex),
+        cardinal_ts = case when vnuevo_est is distinct from cur.estado or cur.estado is not distinct from vest then ex else cardinal_ts end
+      where id = vid;
+      n_up := n_up + 1;
+    end if;
+  end loop;
+  update importaciones set filas = filas + jsonb_array_length(p_filas), nuevos = nuevos + n_new, actualizados = actualizados + n_up,
+         cambios_estado = cambios_estado + n_chg, ignorados = ignorados + n_ign, unificados = unificados + n_un,
+         viejos = viejos + n_old, choques = choques + n_rev, en_espera = en_espera + n_esp
+   where id = p_imp;
+  return jsonb_build_object('nuevos',n_new,'actualizados',n_up,'cambios_estado',n_chg,'ignorados',n_ign,'unificados',n_un,'viejos',n_old,'choques',n_rev,'en_espera',n_esp);
+end $$;
+
+create or replace function public.finalizar_importacion(p_imp bigint) returns importaciones
+language plpgsql security definer set search_path = public as $$
+declare imp importaciones; n int := 0; nr int := 0; ex timestamptz;
+begin
+  if not public.es_staff() then raise exception 'Solo el equipo de operaciones puede hacer esto'; end if;
+  select * into imp from importaciones where id = p_imp;
+  if not found then raise exception 'Importación % no existe', p_imp; end if;
+  ex := coalesce(imp.exportado, imp.ts);
+  if imp.completo and not imp.terminado then
+    perform set_config('app.origen','cardinal', true);
+    -- no vino y nadie lo tocó después de la exportación: pasa a Confirmar
+    update envios set salio_de_cardinal = ex
+     where abierto and 'cardinal' = any(origen)
+       and creado < ex
+       and (visto_cardinal is null or visto_cardinal < ex)
+       and (salio_de_cardinal is null or salio_de_cardinal < coalesce(visto_cardinal, salio_de_cardinal))
+       and not (greatest(gestion_ts, confirmado) > ex);
+    get diagnostics n = row_count;
+    -- no vino, pero alguien lo gestionó después de la exportación: no se marca, queda para revisar
+    update envios set revisar = format('No vino en el export de abiertos (%s), pero %s lo gestionó después (%s). No se pasó a Confirmar: fijate en Cardinal.',
+                         public.hora_ar(ex), coalesce(nullif(gestion_por,''), nullif(confirmado_por,''), 'alguien del equipo'), public.hora_ar(greatest(gestion_ts, confirmado)))
+     where abierto and 'cardinal' = any(origen) and creado < ex
+       and (visto_cardinal is null or visto_cardinal < ex)
+       and greatest(gestion_ts, confirmado) > ex and revisar = '';
+    get diagnostics nr = row_count;
+  end if;
+  update importaciones set terminado = true, salieron = n, choques = choques + nr where id = p_imp returning * into imp;
+  insert into eventos(envio_id, usuario, origen, texto)
+  values (null, public.mi_nombre(), 'cardinal', format('Importación%s (archivo exportado %s): %s nuevos, %s actualizados (%s cambiaron de estado), %s cerrados no cargados, %s unificados, %s para confirmar (no vinieron), %s sin usar por haber datos más nuevos, %s para revisar, %s en espera no cargados',
+          case when imp.completo then ' de todos los abiertos' else '' end, public.hora_ar(ex), imp.nuevos, imp.actualizados, imp.cambios_estado, imp.ignorados, imp.unificados, imp.salieron, imp.viejos, imp.choques, imp.en_espera));
+  return imp;
+end $$;
+
+grant execute on function public.iniciar_importacion(text[],boolean,timestamptz), public.antes_de_importar(timestamptz),
+  public.importar_lote(bigint,jsonb), public.finalizar_importacion(bigint) to authenticated;
+revoke execute on function public.iniciar_importacion(text[],boolean,timestamptz), public.antes_de_importar(timestamptz),
+  public.importar_lote(bigint,jsonb), public.finalizar_importacion(bigint), public.hora_ar(timestamptz) from anon, public;

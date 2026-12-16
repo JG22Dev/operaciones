@@ -26,15 +26,15 @@ let SES = null, ME = null, VIEW = 'inicio', PARAM = '', DLG = null, DLGEV = [], 
 let F = { q: '', resp: '', origen: '', cat: '__abiertos', alerta: false, gest: '' }, M = { per: 'hoy', por: '', tipo: '', q: '' }, MOVS = [];
 let TK = { estado: 'abiertos', tipo: '', mio: false, q: '' }, TKDATA = null, FOTOS = [], SEL = new Set(), IMP = { pct: 0, msg: '' }, BOX = null, PWFORM = null;
 let XL = null, PART = { cliente: '', ver: 'falta' }, DEV = { cliente: '' };
-let DMAS = false, DGA = false, IMPQ = null, ET = [], ETG = { firma: '', depo: false, guardando: false }, CF = { q: '', resp: '', dias: '', foto: '', cli: '' }, RC = { ver: 'rep', tipo: '', cuando: 'hasta_hoy' }, JM = null, JF = [], JN = '', DLGJ = [];
+let IMPN = null, IMPV = null, DMAS = false, DGA = false, IMPQ = null, ET = [], ETG = { firma: '', depo: false, guardando: false }, CF = { q: '', resp: '', dias: '', foto: '', cli: '' }, RC = { ver: 'rep', tipo: '', cuando: 'hasta_hoy' }, JM = null, JF = [], JN = '', DLGJ = [];
 const staff = () => ME && ['admin', 'operador'].includes(ME.rol);
 const admin = () => ME?.rol === 'admin';
 const cliente = () => ME?.rol === 'cliente';
 const yoNombre = () => ME?.nombre || ME?.usuario || '';
 
 /* =============== vocabulario =============== */
-const RES = ['Entregado','Se entrega hoy','Reprogramado','Ingresó a depo','Lista para devolver','Rendido al vendedor','Lo tiene el chofer','No lo tiene','Sin respuesta','Escalar a encargada','Perdido o siniestro','Cerrado OK'];
-const RESC = {'Entregado':'c-ok','Recuperado en depo':'c-ok','Ingresó a depo':'c-ok','Rendido al vendedor':'c-ok','Cerrado OK':'c-ok','Se entrega hoy':'c-ok','Lista para devolver':'c-vio','Lo tiene el chofer':'c-azul','En depo':'c-azul','Reprogramado':'c-nar','No lo tiene':'c-mal','Sin respuesta':'c-mal','Escalar a encargada':'c-mal','Perdido o siniestro':'c-mal'};
+const RES = ['Entregado','Se entrega hoy','Reprogramado','Ingresó a depo','Lista para devolver','Rendido al vendedor','Lo tiene el chofer','No lo tiene','Sigue en la tienda','Sin respuesta','Escalar a encargada','Perdido o siniestro','Cerrado OK'];
+const RESC = {'Sigue en la tienda':'c-gris','Entregado':'c-ok','Recuperado en depo':'c-ok','Ingresó a depo':'c-ok','Rendido al vendedor':'c-ok','Cerrado OK':'c-ok','Se entrega hoy':'c-ok','Lista para devolver':'c-vio','Lo tiene el chofer':'c-azul','En depo':'c-azul','Reprogramado':'c-nar','No lo tiene':'c-mal','Sin respuesta':'c-mal','Escalar a encargada':'c-mal','Perdido o siniestro':'c-mal'};
 const PC = { ALTA: 'c-mal', MEDIA: 'c-nar', NORMAL: 'c-azul', OK: 'c-ok' };
 const estC = s => ({'Entregado':'c-ok','Devuelto':'c-ok','Pedido Cancelado':'c-mal','Reprogramado':'c-nar','Primera Visita':'c-nar','Entrega diferida':'c-nar','Devolución':'c-nar','En Reparto':'c-azul','Asignado':'c-azul','API':'c-vio','En Proceso':'c-vio','Cargado por cliente':'c-vio'})[s] || 'c-gris';
 const ORIG = { cardinal: 'Cardinal', manual: 'Cambio manual', salida: 'Salida', etiqueta: 'Etiqueta', reclamo: 'Consulta', unificado: 'Unificación', sistema: 'Sistema', usuarios: 'Usuarios' };
@@ -48,7 +48,7 @@ const RES1 = ['Lo tiene el chofer', 'Se entrega hoy', 'Reprogramado', 'Sin respu
 const RESL = { 'Ingresó a depo': 'En el depósito', 'En depo': 'En el depósito', 'Recuperado en depo': 'En el depósito', 'Rendido al vendedor': 'Devuelto a la tienda' };
 const resTxt = r => RESL[r] || r;
 const CIERRA = ['Entregado', 'Rendido al vendedor', 'Cerrado OK', 'Perdido o siniestro'];
-const PIDE = [...CIERRA, 'Ingresó a depo', 'Recuperado en depo', 'Lista para devolver'];
+const PIDE = [...CIERRA, 'Ingresó a depo', 'Recuperado en depo', 'Lista para devolver', 'Sigue en la tienda'];
 const DEPO = ['En depo', 'Ingresó a depo', 'Recuperado en depo'];
 const ENTREGA = ['En Reparto', 'Asignado', 'Reprogramado', 'Primera Visita', 'Entrega diferida', 'Programado', 'Cargado por cliente'];
 const MOT = [['Entregado', 'Entregado', 'c-ok'], ['En el depósito', 'Ingresó a depo', 'c-azul'], ['Devuelto a la tienda', 'Rendido al vendedor', 'c-ok'], ['Sigue en la calle', 'Lo tiene el chofer', 'c-nar'], ['Consulté, sin novedad', '', 'c-gris'], ['Perdido o siniestro', 'Perdido o siniestro', 'c-mal']];
@@ -79,6 +79,7 @@ function quienHtml(e) {
 }
 const repDe = n => { const k = norm(n).replace(/\s+/g, ' '); if (!k) return null; return ST.reps.find(r => norm(r.nombre).replace(/\s+/g, ' ') === k || (r.alias || []).some(a => norm(a).replace(/\s+/g, ' ') === k)) || null };
 const telDe = n => repDe(n)?.tel || ST.resp.find(r => norm(r.nombre) === norm(n))?.tel || '';
+const paraRevisar = () => env().filter(e => e.revisar);
 const paraConfirmar = () => env().filter(e => !done(e) && e.categoria === SALIO);
 const salioDias = e => e.salio_de_cardinal ? days(e.salio_de_cardinal) : 0;
 function pista(e) {
@@ -252,8 +253,9 @@ function vInicio() {
   </section>
   <div class="dos"><div>
    <section class="panel"><div class="cab"><h2>Para hacer ahora</h2><a href="#envios" data-gest="sinhoy">Ver todo lo pendiente</a></div>
-    ${conf + tareas.length + tkNuevos.length + urg.length + (admin() && (diasCopia() === null || diasCopia() > 7) ? 1 : 0) ? `<ul class="lista">
+    ${conf + paraRevisar().length + tareas.length + tkNuevos.length + urg.length + (admin() && (diasCopia() === null || diasCopia() > 7) ? 1 : 0) ? `<ul class="lista">
      ${admin() && (diasCopia() === null || diasCopia() > 7) ? `<li><span class="punto" style="background:var(--alerta)"></span><a class="fila-link" href="#copia"><span class="cuerpo"><span class="t">Hacé la copia de seguridad semanal</span><br><span class="note">${diasCopia() === null ? 'Todavía no se hizo ninguna.' : `La última fue hace ${diasCopia()} días.`}</span></span></a></li>` : ''}
+     ${paraRevisar().length ? `<li><span class="punto" style="background:var(--alerta)"></span><a class="fila-link" href="#envios" data-rev="1"><span class="cuerpo"><span class="t">${paraRevisar().length} no coinciden con Cardinal: revisalos</span><br><span class="note">Alguien los gestionó y Cardinal dice otra cosa. No se pisó nada.</span></span></a></li>` : ''}
      ${conf ? `<li><span class="punto" style="background:${conf3 ? 'var(--alerta)' : 'var(--precintoF)'}"></span><a class="fila-link" href="#confirmar"><span class="cuerpo"><span class="t">${conf} se cerraron en Cardinal y hay que confirmar qué pasó</span><br><span class="note">${conf3 ? `${conf3} hace 3 días o más. ` : ''}Con una nota o una foto, uno por uno o en lote.</span></span></a></li>` : ''}
      ${tareas.slice(0, 6).map(t => `<li><span class="punto" style="background:var(--precintoF)"></span><div class="cuerpo"><span class="t">${h(t.titulo)}</span><br><span class="note">Tarea de ${h(t.de_nombre)}${t.para ? '' : ' para el equipo'}, ${hace(t.creado)}${t.envio_id ? ` · envío <a href="#" data-open="${h(t.envio_id)}">${h(t.envio_id)}</a>` : ''}</span></div><button class="sec mini" data-hecha="${t.id}">Hecha</button></li>`).join('')}
      ${tkNuevos.slice(0, 6).map(t => `<li><span class="punto" style="background:var(--alerta)"></span><a class="fila-link" href="#ticket/${t.id}"><span class="cuerpo"><span class="t">Reclamo #${t.id}: ${h(t.titulo)}</span><br><span class="note">${h(TT[t.tipo] || t.tipo)}${t.cliente ? ', ' + h(t.cliente) : ''}, ${hace(t.creado)}</span></span><span class="chip ${TE[t.estado][1]}">${TE[t.estado][0]}</span></a></li>`).join('')}
@@ -296,7 +298,7 @@ function envioRow(e) {
    <span class="dir">${h(e.dir || 'Sin dirección')}</span>
    <span class="meta"><span>${h(e.loc)} ${h(e.cp)}</span><span class="id">${h(e.id)}</span><span>${h(e.cliente)}</span>${e.tipo ? `<span>${h(e.tipo)}</span>` : ''}</span>
    ${staff() ? `<span class="quienl">${quienHtml(e)}</span>` : ''}
-   <span><span class="chip ${estC(e.estado)}">${h(e.estado)}</span>${e.categoria && !['Cerrado', 'Pendiente de entrega'].includes(e.categoria) ? `<span class="chip c-gris">${h(e.categoria)}</span>` : ''}${g ? `<span class="chip c-vio">Grupo de ${g.n}</span>` : ''}${e.resultado ? `<span class="chip ${RESC[e.resultado] || 'c-gris'}">${h(resTxt(e.resultado))}</span>` : ''}${e.con_foto && staff() ? '<span class="chip c-vio">Con foto</span>' : ''}</span>
+   <span><span class="chip ${estC(e.estado)}">${h(e.estado)}</span>${e.categoria && !['Cerrado', 'Pendiente de entrega'].includes(e.categoria) ? `<span class="chip c-gris">${h(e.categoria)}</span>` : ''}${g ? `<span class="chip c-vio">Grupo de ${g.n}</span>` : ''}${e.resultado ? `<span class="chip ${RESC[e.resultado] || 'c-gris'}">${h(resTxt(e.resultado))}</span>` : ''}${e.con_foto && staff() ? '<span class="chip c-vio">Con foto</span>' : ''}${e.revisar && staff() ? '<span class="chip c-mal">Para revisar</span>' : ''}</span>
    ${g && !g.alerta.startsWith('Mismo destino') ? `<span class="note c-nar" style="display:block;font-weight:600">${h(g.alerta)}</span>` : ''}
   </span><span class="der">${e.fecha ? `${dd(e.fecha)}<br><span class="${done(e) ? '' : days(e.fecha) >= 4 ? 'c-mal' : days(e.fecha) >= 2 ? 'c-nar' : 'c-ok'}">${days(e.fecha)} días</span>` : ''}<br>${staff() ? (done(e) ? '' : e.gestion_ts ? `<span class="${isToday(e.gestion_ts) ? 'c-ok' : 'c-nar'}">${h(e.gestion_por)}, ${isToday(e.gestion_ts) ? 'hoy' : hace(e.gestion_ts)}</span>` : '<span class="c-mal">Sin gestionar</span>') : ''}</span></button>`;
 }
@@ -314,8 +316,9 @@ function filtered(soloAbiertos) {
     if (F.foto && (F.foto === 'con') !== !!e.con_foto) return false;
     if (F.origen === 'inversa' && !INV(e.tipo)) return false;
     if (F.origen === 'excel' && !(e.origen || []).includes('excel')) return false;
+    if (F.cat === '__revisar' && !e.revisar) return false;
     if (F.cat === '__abiertos' && done(e)) return false;
-    if (F.cat && F.cat !== '__abiertos' && e.categoria !== F.cat) return false;
+    if (F.cat && !F.cat.startsWith('__') && e.categoria !== F.cat) return false;
     if (F.alerta && !e._g) return false;
     if (F.gest === 'sin' && (e.gestion_ts || done(e))) return false;
     if (F.gest === 'sinhoy' && !sinGestionHoy(e)) return false;
@@ -359,7 +362,7 @@ function filtros() {
   const ext = staff() ? extrasActivos() : [];
   const barra = `<div class="fbar">
    ${cliente() ? `<div class="fbusca"><label for="fq">Buscar</label><input id="fq" value="${h(F.q)}" placeholder="ID o dirección"></div>` : ''}
-   <div><label for="fc">Mostrar</label><select id="fc"><option value="__abiertos" ${F.cat === '__abiertos' ? 'selected' : ''}>Todos los abiertos</option><option value="" ${F.cat === '' ? 'selected' : ''}>Todos, también cerrados</option>${CATS().map(c => `<option ${F.cat === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div>
+   <div><label for="fc">Mostrar</label><select id="fc"><option value="__abiertos" ${F.cat === '__abiertos' ? 'selected' : ''}>Todos los abiertos</option><option value="" ${F.cat === '' ? 'selected' : ''}>Todos, también cerrados</option><option value="__revisar" ${F.cat === '__revisar' ? 'selected' : ''}>Para revisar: no coincide con Cardinal (${paraRevisar().length})</option>${CATS().map(c => `<option ${F.cat === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></div>
    ${sel('fs', 'Ordenar', ORDENES, F.orden || 'prio')}
    ${staff() ? `<div class="fijo"><button type="button" class="sec fmasb" id="fmas" aria-expanded="${FMAS}">${FMAS ? 'Menos filtros' : 'Más filtros'}${ext.length ? ` <b class="cnt">${ext.length}</b>` : ''} <span aria-hidden="true">${FMAS ? '▴' : '▾'}</span></button></div>` : ''}
   </div>`;
@@ -418,6 +421,7 @@ function detail(id) {
    <div class="acciones">${link ? `<a class="wa" href="${h(link)}" target="_blank" rel="noopener">WhatsApp a ${h(r.nombre)}</a>` : ''}<a href="${h(maps(e))}" target="_blank" rel="noopener">Ver en el mapa</a><a href="#nuevo-reclamo" data-reclamar="${h(e.id)}">Abrir un reclamo</a></div></div>
   <div class="cuerpo2">
    ${staff() ? `<section class="panel resumen"><dl>
+     ${e.revisar ? `<dt class="c-mal">Revisar</dt><dd class="revisar">${h(e.revisar)}<br><span class="note">Se borra cuando guardás una gestión abajo.</span></dd>` : ''}
      <dt>Qué hacer</dt><dd><span class="punto2" style="background:${done(e) ? 'var(--hecho)' : 'var(--precintoF)'}"></span>${h(done(e) ? (e.categoria || 'Cerrado') : (e.accion || e.categoria || ''))}</dd>
      <dt>Quién lo tiene</dt><dd>${quienHtml(e)} <button type="button" class="link" id="gacam">${DGA ? 'Listo' : 'Cambiar'}</button>
       ${sg && !e.asignado && !DGA ? `<div class="sugbtns">${[sg.r.nombre, chofer(e)].filter((x, i, a) => x && a.indexOf(x) === i).map(n => `<button type="button" class="mini sec" data-lotiene="${h(n)}">Lo tiene ${h(n)} ✓</button>`).join('')}</div>` : ''}
@@ -774,14 +778,20 @@ function vReglas() {
   const sinRegla = [...new Set(env().filter(e => e.categoria === 'Estado nuevo: revisar').map(e => e.estado + ' (' + (e.tipo || '*') + ')'))];
   return `<h1>Reglas de estados</h1><p class="note" style="max-width:72ch">Para cada estado de Cardinal, y si hace falta para cada tipo, decís en qué situación queda el envío y si sigue abierto. La regla del tipo exacto gana sobre la general (*): así una inversa "Entregado" sigue abierta hasta que vuelve al depósito.</p>
   ${sinRegla.length ? `<div class="aviso c-nar">Llegaron de Cardinal estados sin regla: ${sinRegla.map(h).join(', ')}.</div>` : ''}
-  <section class="panel"><h2>Agregar o cambiar una regla</h2><form id="gf"><div class="fila"><div><label for="ge1">Estado de Cardinal</label><input id="ge1" required list="gel"><datalist id="gel">${[...new Set(env().map(e => e.estado))].map(s => `<option value="${h(s)}">`).join('')}</datalist></div><div><label for="ge2">Tipo (* es cualquiera)</label><input id="ge2" value="*" list="gtl"><datalist id="gtl">${['*', 'Normal', 'Flex', 'Inversa', 'Retiro', 'Cambio', 'Particular'].map(s => `<option value="${s}">`).join('')}</datalist></div><div><label for="ge3">Situación</label><input id="ge3" required list="gcl"><datalist id="gcl">${CATS().map(c => `<option value="${h(c)}">`).join('')}</datalist></div><div><label for="ge4">¿Sigue abierto?</label><select id="ge4"><option value="1">Sí, hay que seguirlo</option><option value="0">No, queda cerrado</option></select></div></div><label for="ge5">Qué hay que hacer</label><input id="ge5"><p class="err" id="gerr"></p><div class="fila"><div class="fijo"><button>Guardar regla</button></div><div class="fijo"><button type="button" class="sec" id="recalc">Aplicar las reglas a los envíos cargados</button></div></div></form></section>
-  <section class="panel scroll"><table class="stack"><thead><tr><th>Estado</th><th>Tipo</th><th>Situación</th><th>Abierto</th><th>Qué hacer</th><th></th></tr></thead><tbody>${ST.reglas.map(r => `<tr><td>${h(r.estado)}</td><td>${h(r.tipo)}</td><td>${h(r.categoria)}</td><td>${r.abierto ? '<span class="chip c-azul">Abierto</span>' : '<span class="chip c-ok">Cerrado</span>'}</td><td>${h(r.accion)}</td><td><button class="sec mini" data-gedit="${r.id}">Editar</button> <button class="sec mini" data-gdel="${r.id}">Borrar</button></td></tr>`).join('')}</tbody></table></section>`;
+  <section class="panel"><h2>Agregar o cambiar una regla</h2><form id="gf"><div class="fila"><div><label for="ge1">Estado de Cardinal</label><input id="ge1" required list="gel"><datalist id="gel">${[...new Set(env().map(e => e.estado))].map(s => `<option value="${h(s)}">`).join('')}</datalist></div><div><label for="ge2">Tipo (* es cualquiera)</label><input id="ge2" value="*" list="gtl"><datalist id="gtl">${['*', 'Normal', 'Flex', 'Inversa', 'Retiro', 'Cambio', 'Particular'].map(s => `<option value="${s}">`).join('')}</datalist></div><div><label for="ge3">Situación</label><input id="ge3" required list="gcl"><datalist id="gcl">${CATS().map(c => `<option value="${h(c)}">`).join('')}</datalist></div><div><label for="ge4">¿Qué hacemos con este estado?</label><select id="ge4"><option value="1">Seguirlo (queda abierto)</option><option value="0">Ya terminó (queda cerrado)</option><option value="esp">En espera: no nos llegó, no seguirlo</option></select></div></div><label for="ge5">Qué hay que hacer</label><input id="ge5"><p class="err" id="gerr"></p><div class="fila"><div class="fijo"><button>Guardar regla</button></div><div class="fijo"><button type="button" class="sec" id="recalc">Aplicar las reglas a los envíos cargados</button></div></div></form></section>
+  <section class="panel scroll"><table class="stack"><thead><tr><th>Estado</th><th>Tipo</th><th>Situación</th><th>Abierto</th><th>Qué hacer</th><th></th></tr></thead><tbody>${ST.reglas.map(r => `<tr><td>${h(r.estado)}</td><td>${h(r.tipo)}</td><td>${h(r.categoria)}</td><td>${r.seguir === false ? '<span class="chip c-gris">En espera</span>' : r.abierto ? '<span class="chip c-azul">Abierto</span>' : '<span class="chip c-ok">Cerrado</span>'}</td><td>${h(r.accion)}</td><td><button class="sec mini" data-gedit="${r.id}">Editar</button> <button class="sec mini" data-gdel="${r.id}">Borrar</button></td></tr>`).join('')}</tbody></table></section>`;
 }
 function vImportar() {
   return `<h1>Importar Cardinal</h1><section class="panel" style="max-width:820px"><p>Subí uno o varios CSV exportados de Cardinal. La base agrega lo nuevo, actualiza lo que ya estaba sin borrar lo que cargó el equipo, y aplica las <a href="#reglas">reglas de estados</a>.</p>
   <p><a class="sec mini" href="#etiquetas" style="display:inline-flex;align-items:center;min-height:38px;padding:0 12px;border-radius:var(--r1);text-decoration:none">Subir fotos de etiquetas</a></p>
   <ul class="note"><li>No hace falta exportar los Entregados: lo que desaparece del export de abiertos se detecta solo.</li><li>Un Entregado normal que no seguíamos no se carga.</li><li>Un Entregado de inversa, retiro o cambio queda abierto hasta que vuelve al depósito.</li><li>Lo que cambió en Cardinal figura en Movimientos como "Cardinal".</li></ul>
   <label class="chk" style="border:0;padding-left:0"><input type="checkbox" id="icomp" checked><span><b>Este export trae todos los abiertos</b> (todos los estados menos Entregado; los Devueltos pueden venir o no).<br><span class="note">Lo que estaba abierto acá y no vino pasa a <a href="#confirmar">Confirmar</a>: en Cardinal ya se entregó o se devolvió. Si bajaste solo algunos estados, destildalo.</span></span></label>
+  ${IMPN ? `<div class="aviso c-nar" role="alertdialog" aria-labelledby="impnt"><b id="impnt">Llegaron estados de Cardinal que la app no conoce.</b> Por ahora quedaron abiertos en "Estado nuevo: revisar". Decí qué hacer con cada uno:
+   <ul class="lista" style="margin-top:6px">${IMPN.map(c => `<li style="align-items:center"><div class="cuerpo"><b>${h(c.estado)}</b> <span class="note">${c.n} envío${c.n > 1 ? 's' : ''}</span></div>${admin() ? `<div class="estbtns"><button class="mini" data-estn="seguir" data-est="${h(c.estado)}">Seguirlo</button><button class="mini sec" data-estn="esp" data-est="${h(c.estado)}">No nos llega: en espera</button><button class="mini sec" data-estn="x" data-est="${h(c.estado)}">Después</button></div>` : '<span class="note">Avisale a un administrador</span>'}</li>`).join('')}</ul></div>` : ''}
+  ${IMPV ? `<div class="aviso c-nar" role="alertdialog" aria-labelledby="impvt"><b id="impvt">Este archivo es de ${hora(IMPV.ex)} (${haceTxt(IMPV.ex)}).</b>
+   <ul style="margin:6px 0 8px 18px;padding:0">${IMPV.motivos.map(m => `<li>${h(m)}</li>`).join('')}</ul>
+   No se va a pisar nada más nuevo: lo que ya está actualizado se saltea, y lo que no coincida queda en <b>Para revisar</b>.
+   <div class="fila" style="margin-top:10px;align-items:end"><div style="flex:0 1 240px"><label for="impvh">¿Lo bajaste de Cardinal a otra hora? Corregila</label><input id="impvh" type="datetime-local" value="${h(dtLocal(IMPV.ex))}"></div><div class="fijo"><button data-impv="si">Importar igual</button></div><div class="fijo"><button class="sec" data-impv="x">Cancelar</button></div></div></div>` : ''}
   ${IMPQ ? `<div class="aviso c-nar" role="alertdialog" aria-labelledby="impqt"><b id="impqt">Este archivo no trae ${IMPQ.faltan} de los ${IMPQ.total} envíos abiertos (${Math.round(IMPQ.faltan * 100 / IMPQ.total)} %).</b><br>Si el export trae todos los abiertos, esos ${IMPQ.faltan} pasan a Confirmar como cerrados en Cardinal. Si bajaste solo algunos estados, importalo sin marcar.
    <div class="fila" style="margin-top:10px"><div class="fijo"><button data-impq="si">Sí, trae todos: marcarlos</button></div><div class="fijo"><button class="sec" data-impq="no">Importar sin marcar</button></div><div class="fijo"><button class="sec" data-impq="x">Cancelar</button></div></div></div>` : ''}
   <label for="if">Archivos: CSV de selección y/o Excel de ruta (route_….xlsx)</label><input id="if" type="file" accept=".csv,text/csv,.xlsx,.xls" multiple>
@@ -857,6 +867,9 @@ function parseCSV(t) {
   for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++ } else q = false } else f += c } else if (c === '"') q = true; else if (c === d) { row.push(f); f = '' } else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); f = ''; if (row.some(x => x !== '')) rows.push(row); row = [] } else f += c }
   if (f || row.length) { row.push(f); rows.push(row) } const hd = rows.shift() || []; return rows.map(r => Object.fromEntries(hd.map((k, i) => [k.trim(), (r[i] || '').trim()])));
 }
+const dtLocal = ms => { const d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16) };
+const haceTxt = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} días` };
+async function recalcYa() { const { data } = await sb.from('reglas').select('*').order('estado'); ST.reglas = data || []; const { error } = await sb.rpc('recalcular_categorias'); if (error) { toast(errMsg(error), 1); return false } await loadAll(); return true }
 const setImp = (pct, msg, bar = '#ip', txt = '#im') => { IMP = { pct, msg }; const b = $(bar), m = $(txt); if (b) b.style.width = pct + '%'; if (m) m.textContent = msg };
 // Excel de ruta de Cardinal (route_….xlsx) → mismas columnas que el CSV de selección
 async function leerImp(f) {
@@ -874,18 +887,31 @@ async function importFiles(files, opts = {}) {
   const map = new Map(); let total = 0, rutas = 0;
   for (const f of files) { let r0; try { r0 = await leerImp(f) } catch (e) { setImp(0, e.message); return } if (r0.ruta) rutas++; for (const r of r0.rows) { total++; if (r.internalID) map.set(r.internalID, r) } }
   if (rutas) completo = false;
+  // hora en que se bajó de Cardinal: la del archivo más viejo (la que tiene la compu al descargarlo)
+  const ex = opts.ex ?? Math.min(...files.map(f => f.lastModified || Date.now()));
+  if (!opts.visto) {
+    const { data: ant } = await sb.rpc('antes_de_importar', { p_exportado: new Date(ex).toISOString() });
+    const motivos = [];
+    if (ant?.ult_exportado && new Date(ant.ult_exportado) > ex) motivos.push(`${ant.ult_usuario === yoNombre() ? 'Vos ya importaste' : ant.ult_usuario + ' ya importó'} un archivo más nuevo (bajado ${hora(ant.ult_exportado)}).`);
+    if (Date.now() - ex > 3600e3 && ant?.gestiones) motivos.push(`Después de esa hora hubo ${ant.gestiones} gestiones${ant.quienes?.length ? ' (' + ant.quienes.join(', ') + ')' : ''}.`);
+    if (motivos.length) { IMPV = { files, ex, motivos, opts: { ...opts, completo } }; setImp(0, ''); render(); return }
+  }
   // si falta mucho de lo abierto, seguramente el export no traía todos: preguntar antes de mandarlos a Confirmar
   if (completo && !opts.forzar) {
     const ab = env().filter(e => !done(e) && (e.origen || []).includes('cardinal') && e.categoria !== SALIO), faltan = ab.filter(e => !map.has(e.id)).length;
-    if (ab.length >= 20 && faltan > 10 && faltan / ab.length > 0.3) { IMPQ = { files, faltan, total: ab.length }; setImp(0, ''); render(); return }
+    if (ab.length >= 20 && faltan > 10 && faltan / ab.length > 0.3) { IMPQ = { files, faltan, total: ab.length, ex }; setImp(0, ''); render(); return }
   }
-  const rows = [...map.values()]; if (!rows.length) { setImp(0, 'No encontré filas con internalID en esos archivos.'); return }
+  const rows = [...map.values()]; const reglaDe = r => ST.reglas.find(g => g.estado === r.status && g.tipo === r.tipo) || ST.reglas.find(g => g.estado === r.status && g.tipo === '*');
+  const cuenta = {}; for (const r of rows) if (r.status) { const g = reglaDe(r), k = r.status; cuenta[k] = cuenta[k] || { estado: k, n: 0, nueva: !g, espera: g?.seguir === false }; cuenta[k].n++ }
+  if (!rows.length) { setImp(0, 'No encontré filas con internalID en esos archivos.'); return }
   setImp(2, 'Preparando…');
-  const { data: imp, error } = await sb.rpc('iniciar_importacion', { p_archivos: files.map(f => f.name), p_completo: completo }); if (error) { setImp(0, errMsg(error)); return }
+  const { data: imp, error } = await sb.rpc('iniciar_importacion', { p_archivos: files.map(f => f.name), p_completo: completo, p_exportado: new Date(ex).toISOString() }); if (error) { setImp(0, errMsg(error)); return }
   for (let i = 0; i < rows.length; i += 300) { const { error: e2 } = await sb.rpc('importar_lote', { p_imp: imp, p_filas: rows.slice(i, i + 300) }); if (e2) { setImp(IMP.pct, 'Error: ' + errMsg(e2) + '. Podés volver a importar: no duplica.'); return } setImp(Math.round(5 + 90 * Math.min(rows.length, i + 300) / rows.length), `Guardando ${Math.min(rows.length, i + 300)} de ${rows.length}…`) }
   const { data: fin, error: e3 } = await sb.rpc('finalizar_importacion', { p_imp: imp }); if (e3) { setImp(95, 'Error al terminar: ' + errMsg(e3)); return }
   await loadAll();
-  setImp(100, `${rutas ? `Excel de ruta (${rutas}): no se buscó qué faltó, porque una ruta no trae todos los abiertos. ` : ''}Listo: ${fin.nuevos} nuevos y ${fin.actualizados} actualizados (${fin.cambios_estado} cambiaron de estado en Cardinal). ${fin.ignorados} cerrados que no seguíamos no se cargaron.${fin.unificados ? ` ${fin.unificados} se unieron con fichas anteriores.` : ''}${fin.completo ? ` ${fin.salieron} abiertos no vinieron: pasaron a Confirmar.` : ''}${total - rows.length ? ` ${total - rows.length} filas repetidas entre archivos se unificaron.` : ''}`);
+  const fr = (n, t) => n ? ' ' + t.replace('#', n) : '';
+  setImp(100, `Listo. Archivo de Cardinal bajado ${hora(new Date(ex).toISOString())}: ${fin.nuevos} nuevos y ${fin.actualizados} actualizados.` + fr(fin.cambios_estado, '# cambiaron de estado en Cardinal.') + fr(fin.ignorados, '# cerrados que no seguíamos no se cargaron.') + fr(fin.en_espera, '# en espera (por ejemplo API: no nos llegaron) no se cargaron.') + fr(fin.unificados, '# se unieron con fichas anteriores.') + (fin.completo ? fr(fin.salieron, '# abiertos no vinieron: pasaron a Confirmar.') : '') + fr(total - rows.length, '# filas repetidas entre archivos se unificaron.') + fr(fin.viejos, '# no se tocaron porque ya había datos más nuevos.') + fr(fin.choques, '# no coinciden con lo que gestionó el equipo: quedaron en "Para revisar".') + (rutas ? ' Excel de ruta: no se buscó qué faltó, porque una ruta no trae todos los abiertos.' : ''));
+  const nuevos = Object.values(cuenta).filter(c => c.nueva); IMPN = nuevos.length ? nuevos : null;
   render();
 }
 
@@ -920,8 +946,8 @@ document.addEventListener('submit', async ev => {
     if (error) { $('#rpe').textContent = errMsg(error); unlock(); return } const { data } = await sb.from('repartidores').select('*').order('nombre'); ST.reps = data || []; toast('Repartidor guardado.'); render(); return }
   if (id === 'rf') { lock(); const body = { nombre: val('rn'), tel: val('rt'), nodo: val('rnodo') || 'Nodo 1', zonas: val('rz').split(/[,;\n]+/).map(norm).filter(Boolean), zonas_sabado: val('rzs').split(/[,;\n]+/).map(norm).filter(Boolean) }; const rid = ev.target.dataset.id;
     const { error } = rid ? await sb.from('responsables').update(body).eq('id', rid) : await sb.from('responsables').insert(body); if (error) toast(errMsg(error), 1); else toast('Responsable guardado.'); ev.target.reset(); delete ev.target.dataset.id; unlock(); return }
-  if (id === 'gf') { lock(); const body = { estado: val('ge1'), tipo: val('ge2') || '*', categoria: val('ge3'), abierto: val('ge4') === '1', accion: val('ge5') };
-    const { error } = await sb.from('reglas').upsert(body, { onConflict: 'estado,tipo' }); if (error) { $('#gerr').textContent = errMsg(error); unlock(); return } const { data } = await sb.from('reglas').select('*').order('estado'); ST.reglas = data || []; unlock(); toast('Regla guardada. Tocá "Aplicar las reglas" para recalcular lo cargado.'); render(); return }
+  if (id === 'gf') { lock(); const v4 = val('ge4'); const body = { estado: val('ge1'), tipo: val('ge2') || '*', categoria: val('ge3') || (v4 === 'esp' ? 'En espera: no nos llegó' : ''), abierto: v4 === '1', seguir: v4 !== 'esp', accion: val('ge5') || (v4 === 'esp' ? 'No se sigue hasta que Cardinal lo pase a otro estado' : '') };
+    const { error } = await sb.from('reglas').upsert(body, { onConflict: 'estado,tipo' }); if (error) { $('#gerr').textContent = errMsg(error); unlock(); return } const { data } = await sb.from('reglas').select('*').order('estado'); ST.reglas = data || []; unlock(); if (await recalcYa()) toast('Regla guardada y aplicada a lo que ya estaba cargado.'); render(); return }
 });
 document.addEventListener('click', async ev => {
   if (ev.target.id === 'cajon') { DLG = null; render(); return }
@@ -942,6 +968,7 @@ document.addEventListener('click', async ev => {
   if (t.dataset.copy !== undefined) { ev.preventDefault(); try { await navigator.clipboard.writeText(t.dataset.copy); t.textContent = 'Copiado' } catch (e) { t.textContent = 'No se pudo copiar' } return }
   if (t.dataset.cat) F = { q: '', resp: '', origen: '', cat: t.dataset.cat, alerta: false, gest: '' };
   if (t.dataset.resp) F = { q: '', resp: t.dataset.resp, origen: '', cat: '__abiertos', alerta: false, gest: '' };
+  if (t.dataset.rev) F = { q: '', resp: '', origen: '', cat: '__revisar', alerta: false, gest: '' };
   if (t.dataset.gest) F = { q: '', resp: '', origen: '', cat: '__abiertos', alerta: false, gest: t.dataset.gest };
   if (t.id === 'fqx') { ev.preventDefault(); F.q = ''; render(); return }
   if (t.dataset.tk) { TK.estado = t.dataset.tk; render(); return }
@@ -958,7 +985,13 @@ document.addEventListener('click', async ev => {
       toast(`${data} envío(s): ${JM[0]}. Quedó en la auditoría.`); SEL.clear(); JM = null; JF = []; JN = ''; await refrescar(ids); render() }
     catch (e) { const er = $('#jerr'); if (er) er.textContent = 'No se pudo guardar: ' + errMsg(e); t.disabled = false; t.textContent = 'Confirmar' } return }
   if (t.dataset.rc) { RC.ver = t.dataset.rc; render(); return }
-  if (t.dataset.impq) { const q = IMPQ; IMPQ = null; render(); if (q && t.dataset.impq === 'si') importFiles(q.files, { forzar: true }); else if (q && t.dataset.impq === 'no') importFiles(q.files, { completo: false }); return }
+  if (t.dataset.estn) { const est = t.dataset.est, k = t.dataset.estn; IMPN = (IMPN || []).filter(c => c.estado !== est); if (!IMPN.length) IMPN = null;
+    if (k === 'x') { render(); return }
+    if (k === 'seguir') { location.hash = 'reglas'; await new Promise(r => setTimeout(r, 250)); const a = $('#ge1'); if (a) { a.value = est; $('#ge4').value = '1'; $('#ge3').focus(); toast(`Elegí en qué situación queda "${est}" y qué hay que hacer.`) } return }
+    t.disabled = true; const { error } = await sb.from('reglas').upsert({ estado: est, tipo: '*', categoria: 'En espera: no nos llegó', abierto: false, seguir: false, accion: 'No se sigue hasta que Cardinal lo pase a otro estado' }, { onConflict: 'estado,tipo' });
+    if (error) { toast(errMsg(error), 1); render(); return } if (await recalcYa()) toast(`"${est}" queda en espera: no se sigue hasta que cambie en Cardinal.`); render(); return }
+  if (t.dataset.impv) { const q = IMPV, v = $('#impvh')?.value; IMPV = null; render(); if (q && t.dataset.impv === 'si') importFiles(q.files, { ...q.opts, ex: v ? new Date(v).getTime() : q.ex, visto: true }); else setImp(0, 'Importación cancelada.'); return }
+  if (t.dataset.impq) { const q = IMPQ; IMPQ = null; render(); if (q && t.dataset.impq === 'si') importFiles(q.files, { forzar: true, ex: q.ex, visto: true }); else if (q && t.dataset.impq === 'no') importFiles(q.files, { completo: false, ex: q.ex, visto: true }); return }
   if (t.id === 'copgo') { hacerCopia(t); return }
   if (t.id === 'fmas') { FMAS = !FMAS; render(); return }
   if (t.dataset.fx) { const k = t.dataset.fx; F[k] = k === 'alerta' ? false : ''; render(); return }
@@ -1001,7 +1034,7 @@ document.addEventListener('click', async ev => {
   if (t.dataset.redit) { const r = ST.resp.find(x => String(x.id) === t.dataset.redit); $('#rn').value = r.nombre; $('#rt').value = r.tel || ''; $('#rz').value = (r.zonas || []).join(', '); $('#rzs').value = (r.zonas_sabado || []).join(', '); $('#rnodo').value = r.nodo || 'Nodo 1'; $('#rf').dataset.id = r.id; scrollTo(0, 0); return }
   if (t.id === 'rclr') { $('#rf').reset(); delete $('#rf').dataset.id; return }
   if (t.dataset.rdel) { if (t.textContent !== '¿Seguro?') { t.textContent = '¿Seguro?'; return } const { error } = await sb.from('responsables').delete().eq('id', t.dataset.rdel); if (error) toast(errMsg(error), 1); return }
-  if (t.dataset.gedit) { const r = ST.reglas.find(x => String(x.id) === t.dataset.gedit); $('#ge1').value = r.estado; $('#ge2').value = r.tipo; $('#ge3').value = r.categoria; $('#ge4').value = r.abierto ? '1' : '0'; $('#ge5').value = r.accion || ''; scrollTo(0, 0); return }
+  if (t.dataset.gedit) { const r = ST.reglas.find(x => String(x.id) === t.dataset.gedit); $('#ge1').value = r.estado; $('#ge2').value = r.tipo; $('#ge3').value = r.categoria; $('#ge4').value = r.seguir === false ? 'esp' : r.abierto ? '1' : '0'; $('#ge5').value = r.accion || ''; scrollTo(0, 0); return }
   if (t.dataset.gdel) { if (t.textContent !== '¿Seguro?') { t.textContent = '¿Seguro?'; return } const { error } = await sb.from('reglas').delete().eq('id', t.dataset.gdel); if (error) toast(errMsg(error), 1); const { data } = await sb.from('reglas').select('*').order('estado'); ST.reglas = data || []; render(); return }
   if (t.id === 'recalc') { t.disabled = true; t.textContent = 'Aplicando…'; const { data, error } = await sb.rpc('recalcular_categorias'); if (error) toast(errMsg(error), 1); else { await loadAll(); toast(`Listo: ${data} envíos recalculados.`); render() } return }
 });

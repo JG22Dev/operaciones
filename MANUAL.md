@@ -158,6 +158,26 @@ En **Reclamos de clientes** van los problemas con un pedido: no llegó, llegó d
 
 Al costado está el **pase de turno ya armado** con lo que hiciste y lo que falta. Revisalo, elegí para quién es y tocá **Dejar el pase**. Cada línea de "qué falta" queda como tarea.
 
+### Si el archivo de Cardinal es viejo, no pisa nada
+
+La app usa la **hora en que bajaste el archivo de Cardinal** (la que tiene la compu al descargarlo). Con eso:
+
+- **Si un compañero ya importó un archivo más nuevo**, las filas de tu archivo que sean más viejas se saltean. No vuelve atrás ningún estado.
+- **Si alguien gestionó un envío después de que bajaste el archivo** y el archivo dice otra cosa, se respeta la gestión y el envío queda en **Para revisar** con la explicación (quién, a qué hora y qué decía Cardinal).
+- **Si alguien lo cerró** (por ejemplo, Entregado) y después Cardinal lo muestra en otro estado abierto, también queda en **Para revisar**: puede haber vuelto a salir.
+- Un envío que **no vino** en el export, pero que alguien gestionó después de bajarlo, no pasa a Confirmar: queda en Para revisar.
+
+Antes de importar, si el archivo tiene más de una hora o hay uno más nuevo, la app avisa y te deja corregir la hora. Los envíos para revisar aparecen en **Mi turno** y en Envíos → Mostrar → "Para revisar". El aviso se borra cuando alguien guarda una gestión en ese envío.
+
+### Estados en espera (por ejemplo API)
+
+Algunos estados de Cardinal son pedidos que la tienda cargó pero cuyo paquete **todavía no nos llegó**, como **API**. Esos quedan **en espera**: no se cargan, no cuentan como pendientes y no pasan a Confirmar. Cuando Cardinal los pasa a otro estado (En Proceso, En Reparto…), entran solos en la próxima importación.
+
+- API ya viene en espera. Los retiros e inversas en API se siguen igual, porque hay que ir a buscarlos.
+- Si un archivo trae un estado que la app no conoce, al terminar de importar te pregunta qué hacer: **Seguirlo**, **No nos llega: en espera** o **Después**.
+- **En Proceso** puede estar en el depo o no haber salido de la tienda. Buscalo en el depo; si no está y la tienda confirma que no lo despachó, marcalo **Sigue en la tienda** (en "Más opciones", con una nota o foto). Queda en espera y vuelve solo cuando Cardinal cambie de estado.
+- Se puede cambiar cuando quieras en Más → Reglas, en "¿Qué hacemos con este estado?". Al guardar se aplica a lo que ya estaba cargado. No se borra nada: lo que estaba en espera vuelve si cambiás la regla.
+
 ## 4. Equipo, tareas y pases
 
 - **Equipo:** tus tareas, las que dejaste a otros y los pases anteriores.

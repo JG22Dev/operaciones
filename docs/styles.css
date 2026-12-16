@@ -251,3 +251,7 @@ button.link{background:none;box-shadow:none;color:var(--cobalto);padding:0 4px;m
 input.oculto{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .hist summary{font-weight:700}
 @media(max-width:480px){.resumen dl{grid-template-columns:1fr;gap:2px}.resumen dd{margin-bottom:10px}}
+/* v5: para revisar */
+.resumen dd.revisar{background:color-mix(in srgb,var(--alerta) 10%,transparent);border-left:3px solid var(--alerta);padding:6px 10px;border-radius:6px}
+.estbtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.estbtns button{width:auto;min-height:34px;padding:0 12px;white-space:nowrap}
